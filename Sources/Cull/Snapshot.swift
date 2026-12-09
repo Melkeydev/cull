@@ -1,0 +1,82 @@
+import AppKit
+import CullCore
+import SwiftUI
+
+/// `Cull --snapshot <folder>`: draws the real screens with real scan data into PNG files, without
+/// showing a window. Read-only. It exists so the interface can be reviewed where
+/// screen capture is not allowed.
+@MainActor
+enum Snapshot {
+    static func run(into folder: URL) {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        Task {
+            let model = AppModel()
+            await model.scan()
+            model.selection = Set(model.visible.prefix(4).dropFirst().map(\.id))
+            await model.review()
+            let plan = model.plan ?? RemovalPlan(entries: [])
+            model.plan = nil
+
+            let window = CGSize(width: 1100, height: 720)
+            await draw(ContentView(model: model), window, to: folder.appending(path: "main.png"))
+            await draw(ReviewSheet(model: model, plan: plan), CGSize(width: 640, height: 520),
+                       titleBar: false, to: folder.appending(path: "review.png"))
+            // Running apps sort first here, to show how rows that cannot be removed look.
+            model.filter = .all
+            model.ascending = false
+            await draw(ContentView(model: model), window, to: folder.appending(path: "all.png"))
+
+            // From here on the screens need state that only comes from acting, so it is made up:
+            // a removal that can be undone, and findings for the first few apps the database covers.
+            model.filter = .halfYear
+            model.selection = []
+            let sample = Receipt(appName: "Sample App", bytes: 1_240_000_000, items: [])
+            model.lastRemoval = Removal(count: 2, bytes: 1_610_000_000, receipts: [sample])
+            model.receipts = [sample, Receipt(date: .now.addingTimeInterval(-3 * 86_400), appName: "Another App", bytes: 370_000_000, items: [])]
+            await draw(ContentView(model: model), window, to: folder.appending(path: "undo.png"))
+            await draw(HStack(alignment: .top, spacing: 24) { OptionsPanel(model: model); HistoryPanel(model: model) }
+                .padding(24).background(Color.black), CGSize(width: 772, height: 330),
+                       titleBar: false, to: folder.appending(path: "panels.png"))
+
+            model.mode = .security
+            await draw(ContentView(model: model), window, to: folder.appending(path: "security-empty.png"))
+            let severities: [Severity] = [.critical, .high, .medium, .low]
+            for (index, app) in model.checkable.enumerated() {
+                guard let key = SecurityCache.key(app) else { continue }
+                if index < severities.count {
+                    model.cache.advisories[key] = Advisory(vulnerabilities: (0...index).map {
+                        Vulnerability(
+                            id: "CVE-2026-\(41250 + $0)", severity: severities[max(0, index - $0)],
+                            summary: "Sample text standing in for the database's description of the flaw, which usually runs to a sentence or two about what an attacker can do and how.",
+                            fixedIn: index == 2 ? nil : "9.\($0).1")
+                    })
+                } else if index < 16 {
+                    model.cache.clear.insert(key)
+                }
+            }
+            model.cache.checkedAt = .now.addingTimeInterval(-2 * 86_400)
+            await draw(ContentView(model: model), window, to: folder.appending(path: "security.png"))
+            if let app = model.vulnerable.dropFirst().first, let advisory = model.advisory(for: app) {
+                await draw(AdvisorySheet(app: app, advisory: advisory), CGSize(width: 640, height: 520),
+                           titleBar: false, to: folder.appending(path: "advisory.png"))
+            }
+            exit(0)
+        }
+        NSApplication.shared.run()
+    }
+
+    private static func draw(_ view: some View, _ size: CGSize, titleBar: Bool = true, to url: URL) async {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: CGRect(origin: .zero, size: size),
+            styleMask: titleBar ? [.titled, .fullSizeContentView] : [.borderless], backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        try? await Task.sleep(for: .milliseconds(500))
+        host.layoutSubtreeIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
