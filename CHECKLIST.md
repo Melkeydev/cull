@@ -7,10 +7,8 @@ for it exists.
 
 - [x] **Licence.** MIT, in `LICENSE`, copyright "Melkeydev". Swap the file if you want another;
       nothing else depends on it.
-- [x] **Commit the work.** On the branch `timeline`. `main` still holds only the heat map commit
-      until the branch is merged.
-- [ ] **Put it on GitHub.** No remote yet. Public or private is your call; the two workflows in
-      `.github/workflows` start working the moment it is pushed.
+- [x] **Commit the work.** On `main`.
+- [x] **Put it on GitHub.** Public at github.com/Melkeydev/cull since 12 December 2026.
 - [ ] **Remove an app and put it back.**
   - [x] Removal, with leftovers, on the real Trash: `Cull --selftest` makes a throwaway app with
         three Library files, removes it, and finds all four pieces in the Trash.
@@ -37,11 +35,12 @@ for it exists.
       macOS 14; nobody has run it there, or on an Intel Mac. The Tests workflow will be the first
       run anywhere else.
 - [x] **A bundle identifier you own.** Now `dev.melkey.Cull`. Your settings were copied across.
-- [x] **Check the name.** Homebrew has no formula or cask called `cull`. GitHub has no Mac app
-      remover by that name; the best-known use is `cull-os`, an unrelated operating system project.
-      The Mac App Store has "Cull: Photo Picker" and a dozen other photo-culling apps, so a search
-      for "Cull" there is about photographs. Not a clash for an app shipped outside the store, but
-      people searching the web for "cull mac" will meet photo apps first.
+- [x] **Check the name.** Nothing established uses it for this, but it is not untouched.
+      Homebrew has no formula or cask called `cull`. GitHub has two small projects: `polidisio/CullApp`,
+      a drag-and-drop Mac uninstaller (no releases, no stars, last pushed October 2026), and
+      `LXK2138607721/Cull`, a Windows uninstaller (no releases, no stars). Neither finds unused
+      apps. The Mac App Store has "Cull: Photo Picker" and a dozen other photo-culling apps, so
+      people searching for "cull mac" meet photo software first. Trademarks were not checked.
 
 ## Before anyone downloads a build
 
@@ -62,8 +61,9 @@ for it exists.
       from the Actions tab, installs Mole and runs `scripts/bench.sh`. Written, never run.
 - [ ] **A cold-start figure.** Run `sudo purge && ./scripts/bench.sh` in Terminal and put the
       "First scan" line in the README beside the warm one.
-- [x] **Screenshots in the README**, in `docs/`. They are drawn from this Mac, so they show the
-      apps installed on it. Look at them before the repository goes public.
+- [ ] **Screenshots in the README.** Drawn, but held back from the public repository: they come
+      from the author's Mac and show the apps installed on it. They sit on the local branch
+      `timeline`, with the README lines that show them.
 - [x] **A contributing note**, `CONTRIBUTING.md`.
 - [x] **A way to report a security problem**, `SECURITY.md`. It points at GitHub's private
       "Report a vulnerability", which has to be switched on in the repository's settings.

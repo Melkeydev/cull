@@ -3,8 +3,6 @@
 A small native macOS app that lists the apps you have not used in a long time and moves the ones
 you pick, with their leftover files, to the Trash.
 
-![The timeline: every app placed at the moment it was last used, the one under the pointer crumbling into dust](docs/timeline.png)
-
 ## Run
 
 ```sh
@@ -34,8 +32,6 @@ column.
 The first time Cull opens, a four-stop tour covers the window: your own dustiest apps, then Undo,
 Screen Time and the Reminder, each with a picture you can play with and, for the two optional
 ones, the real switch. The question mark in the top bar shows it again.
-
-![The tour's Undo stop](docs/tour.png)
 
 An earlier design, a heat map of tiles, is kept at the git tag `heatmap-v1`
 (`git checkout heatmap-v1 && ./scripts/bundle.sh` rebuilds it).
@@ -87,8 +83,6 @@ another installed app could own is left alone. Everything goes to the Trash; not
 
 Apps that need an administrator password are handed to Finder, which asks for it once.
 
-<img src="docs/review.png" width="640" alt="The review sheet: each app about to be removed and the files that go with it">
-
 `Cull --selftest` proves the whole path on the Mac it runs on without touching anything of yours:
 it makes a throwaway app in `~/Applications` with three files in `~/Library`, removes it the way
 the window does, checks every piece reached the Trash, puts it all back, checks again, and deletes
@@ -138,8 +132,6 @@ and where it went, each undo, anything that failed and why, every switch flipped
 check with the app names whose product names were sent, and each run of the monthly reminder. Not
 recorded: what you point at, select or search for, and the read-only commands under Run. At 1 MB
 the file is set aside as `activity.1.log`, replacing the one before it.
-
-<img src="docs/log.png" width="400" alt="The activity log panel, with its switch">
 
 ## Speed
 
