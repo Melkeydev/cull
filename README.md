@@ -1,181 +1,137 @@
-# Cull
+<p align="center">
+  <img src="Support/logo-mark.png" width="96" alt="">
+</p>
+<h1 align="center">Cull</h1>
+<p align="center">
+  Find the Mac apps you stopped using, and remove them with everything they left behind.
+</p>
+<p align="center">
+  <a href="https://github.com/Melkeydev/cull/actions/workflows/test.yml"><img src="https://github.com/Melkeydev/cull/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or newer">
+  <img src="https://img.shields.io/badge/licence-MIT-black" alt="MIT licence">
+</p>
 
-A small native macOS app that lists the apps you have not used in a long time and moves the ones
-you pick, with their leftover files, to the Trash.
+![Cull's window: every app placed at the moment it was last used, one crumbling into dust under the pointer](docs/timeline.png)
 
-## Run
+## What it is
+
+Cull is a small native Mac app. It shows every app on your Mac on a timeline, placed where you
+last used it, so the ones gathering dust are obvious. Pick some, look over what will go, and Cull
+moves each app and its leftover files to the Trash.
+
+- **It shows you what you don't use.** Most app removers wait for you to name an app.
+- **It takes the leftovers too.** Preferences, caches, containers and saved state, matched exactly.
+- **Everything can be undone.** One click puts an app and all its files back where they were.
+- **It is small and quick.** 5 MB, no dependencies, and it lists your apps in about a tenth of a second.
+- **It keeps to itself.** Nothing leaves your Mac unless you ask for the security check.
+
+## Install
+
+Cull needs macOS 14 or newer. There is no signed download yet, so for now you build it, which
+takes a minute or two and needs Xcode 16 or newer:
 
 ```sh
-./scripts/bundle.sh          # builds build/Cull.app
-open build/Cull.app
-
-swift test                   # core tests, run against throwaway folders only
-build/Cull.app/Contents/MacOS/Cull --list              # the scan as text, read-only
-build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # what removing an app would trash, read-only
-build/Cull.app/Contents/MacOS/Cull --security iTerm    # looks one app up for known vulnerabilities
-build/Cull.app/Contents/MacOS/Cull --nudge             # what the monthly reminder would say
-build/Cull.app/Contents/MacOS/Cull --snapshot shots    # draws the screens to PNG files
-build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores a throwaway app it makes
-./scripts/bench.sh           # times the scan, launch and review step; read-only
-./scripts/release.sh         # zips the app for a release; signs and notarises when told how
+git clone https://github.com/Melkeydev/cull.git
+cd cull
+./scripts/bundle.sh
+cp -R build/Cull.app /Applications/
+open /Applications/Cull.app
 ```
 
-Requires macOS 14 or newer and the Swift 6 toolchain. No dependencies.
+A notarised download and a Homebrew cask are on the [checklist](CHECKLIST.md).
 
-The window is a timeline of the Applications folders, from today on the left to years ago on the
-right. Each app sits at the moment it was last used, its icon as large as the space it takes.
-Point at one and it crumbles into dust as far as its age has earned. A cut line marks how
-long counts as unused: drag it, or click a time on the axis, and everything past it is a
-candidate. The table beside it holds the exact figures; a click on a column heading sorts by that
-column.
+To remove Cull itself, drag it to the Trash. What it keeps is in `~/Library/Application Support/Cull`
+and `~/Library/Logs/Cull`.
 
-The first time Cull opens, a four-stop tour covers the window: your own dustiest apps, then Undo,
-Screen Time and the Reminder, each with a picture you can play with and, for the two optional
-ones, the real switch. The question mark in the top bar shows it again.
+## How it works
 
-An earlier design, a heat map of tiles, is kept at the git tag `heatmap-v1`
-(`git checkout heatmap-v1 && ./scripts/bundle.sh` rebuilds it).
+**1. It scans.** Cull walks your Applications folders and asks Spotlight for every other app on
+the Mac, then works out when each was last used from the strongest evidence macOS has: a running
+process, the last time it was opened, or the last time it wrote to its own files.
 
-The logo, an ember app tile breaking into dust, is drawn by `swift scripts/make-icon.swift`, which
-writes `Support/AppIcon.icns`, `Support/logo.png` and `Support/logo-mark.png` (the mark alone on a
-clear background).
+<img src="docs/welcome.png" width="720" alt="The first screen of the tour: 13 apps have been gathering dust">
 
-The interface is set in Geist and Geist Mono, bundled from `Support/Fonts` under the SIL Open Font
-License (`Support/Fonts/OFL.txt`).
+**2. You pick.** Each app sits on the timeline where you last used it; the bigger the icon, the
+more space it takes. Drag the line to say how long counts as unused. Point at an app and it
+crumbles as far as its age has earned. Click to select, on the timeline or in the list.
 
-## Which apps it finds
+**3. You review.** Before anything moves, Cull lists each app and every file that would go with
+it. Untick anything you want to keep.
 
-There is no list of folders and no depth limit. Cull joins two sources:
+<img src="docs/review.png" width="560" alt="The review sheet: three apps and the files that go with each">
 
-- **The Applications folders**, the shared one and yours, walked all the way down. This works
-  whether or not Spotlight is on.
-- **Spotlight**, which knows every app bundle on every indexed disk: in Downloads, on an external
-  drive, in a folder of your own.
+**4. It moves them to the Trash, and can put them back.** Nothing is deleted. Cull notes where
+every piece came from, so Undo restores the app and all of its files until you empty the Trash.
 
-An app from either source is listed when it stands on its own. Left out are apps inside another
-app or bundle, in a hidden folder (the Trash, updaters' staging copies), in a Library folder, on
-macOS's own part of the disk, on a read-only disk such as a mounted installer image, or on a disk
-that carries another copy of macOS. A program that never shows a window (a crash reporter, an
-updater) counts as part of the app it is filed beside. Outside the Applications folders an app is
-listed once it has been opened; before that it is a download or a build. Such apps are labelled
-with where they are, for example "Downloads".
+<img src="docs/tour.png" width="720" alt="The tour's Undo stop: remove now, change your mind later">
 
-## How it decides an app is unused
+### The optional parts
 
-macOS has no single trustworthy "last used" value, so Cull takes the strongest evidence it finds:
+| | What it does | To start with |
+|---|---|---|
+| **Screen Time history** | Reads the Mac's own usage log, so apps that open at login count as used. Needs Full Disk Access. | Off |
+| **Monthly reminder** | One notification on the 1st of the month if apps have gone unused for six months. | Off |
+| **Security check** | Compares your installed versions with the US National Vulnerability Database and names the version to update to. | Runs only when you press Check |
+| **Activity log** | Writes what Cull did, path by path, to a text file on your Mac. | On, with a switch |
 
-1. **Running now.** Any process executing from inside the bundle, including background helpers.
-   Running apps are never removed.
-2. **Opened.** Spotlight's last-opened date. It is missing for many apps and is not updated when
-   an app starts as a login item, which is why it is not used alone.
-3. **Active.** The newest write to the app's own preferences, saved state, caches or support folder.
-4. **Never opened.** No record at all. These are ordered by how long the bundle has been on disk.
+<img src="docs/log.png" width="400" alt="The activity log panel, with its switch">
 
-**Screen Time history** (Screen Time in the top bar, off by default) adds the Mac's own usage log to step 2. It sees
-apps that start at login and shows time spent, but macOS only lets an app read it with Full Disk
-Access, and it reaches back a few weeks.
+The details are in **[docs/how-it-works.md](docs/how-it-works.md)**: which apps are listed, how
+"unused" is decided, exactly which files count as leftovers, and the known limits.
 
-## What it removes
+## Benchmark
 
-The app bundle, plus Library entries whose name is exactly the app's bundle identifier or name, or
-extends the identifier at a dot (`com.acme.app.helper`). Nothing is matched by substring. Data that
-another installed app could own is left alone. Everything goes to the Trash; nothing is deleted.
+Run on a Mac that is nobody's: GitHub's macOS 26 runner, a virtual Apple M1 with 25 apps, on
+13 December 2026. Each command ran three times; the table shows the middle one.
 
-Apps that need an administrator password are handed to Finder, which asks for it once.
+| | Cull | [Mole](https://github.com/tw93/mole) | [Pearcleaner](https://github.com/alienator88/Pearcleaner) | [PureMac](https://github.com/momenbasel/PureMac) | [AppCleaner](https://freemacsoft.net/appcleaner/) |
+|---|---|---|---|---|---|
+| **List every installed app** | **58 ms** | 6.3 s | no command | no command | no command |
+| **Find the files that go with one app** | **142 ms** | 6.5 s | 687 ms | no command | no command |
+| **Size on disk** | **5.1 MB** | 12 MB | 14 MB | 12 MB | 7.5 MB |
+| Version | 0.1.0 | 1.76.0 | 5.4.3 | 3.4.0 | 3.7.0 |
+| Kind | window | terminal | window, with commands | window | window |
+| Licence | MIT | GPL-3.0 | Apache 2.0 with Commons Clause | MIT | free, closed source |
 
-`Cull --selftest` proves the whole path on the Mac it runs on without touching anything of yours:
-it makes a throwaway app in `~/Applications` with three files in `~/Library`, removes it the way
-the window does, checks every piece reached the Trash, puts it all back, checks again, and deletes
-what it made.
+How to read it:
 
-## Undo
+- **Only commands were timed.** Cull, Mole and Pearcleaner can be asked from a terminal; PureMac
+  and AppCleaner do this work only in their windows, which a script cannot time fairly, so they
+  appear for size alone. Paid apps were not installed.
+- **The one app was Google Chrome.** On that machine Cull and Mole listed the app alone.
+  Pearcleaner listed six paths, among them a second app (Google Chrome for Testing) and a Safari
+  cache folder. Cull matches names exactly on purpose; the cost is that it misses data nested
+  under a vendor's folder, such as `Application Support/Google/Chrome`.
+- **A virtual machine is noisy.** A run earlier the same hour gave 50 ms and 5.2 s for the
+  listing. On the author's Mac (Apple M2 Ultra, 56 apps) it was 118 ms for Cull and 11.2 s for Mole.
 
-Every removal leaves a receipt: where each piece was and where it sits in the Trash. Undo in the
-footer, or Undo in the top bar for older removals, moves everything back. A receipt lasts until the
-Trash is emptied.
+To run it yourself: `./scripts/compare.sh` measures whichever of these tools are installed, and
+the [Benchmark workflow](.github/workflows/bench.yml) installs them all on a fresh runner.
+[The run behind this table](https://github.com/Melkeydev/cull/actions/runs/49059023325).
 
-## Security check
+## Privacy
 
-The Security view compares installed versions with the US National Vulnerability Database and
-names the version to update to. It runs only when asked. Only product names are sent to
-nvd.nist.gov; versions are compared on the Mac. Results are kept in
-`~/Library/Application Support/Cull/security.json`.
+- Cull has no account, no analytics and no update check.
+- The only network request is the security check. It runs when you press Check and sends the
+  product names of the apps it can look up, without their versions, to nvd.nist.gov.
+- The activity log is a file on your Mac that only your account can read. Turn it off or clear it
+  from Log in the top bar.
 
-The database knows products by its own names, not bundle identifiers, so coverage is the table in
-`Sources/CullCore/KnownProducts.swift` (about 50 common apps). Apps outside it are shown as not
-checked, never as safe. Without an API key the database allows one lookup every six seconds, so a
-full check takes a few minutes.
+## Development
 
-## Monthly reminder
-
-Off by default. Turning it on from Reminder in the top bar registers a launchd job
-(`~/Library/LaunchAgents/dev.melkey.Cull.nudge.plist`) that runs `Cull --nudge` on the 1st of each
-month and posts one notification if apps have been unused for six months. Turning it off removes
-the job.
-
-## Activity log
-
-Cull writes down what it does in `~/Library/Logs/Cull/activity.log`, a text file only your account
-can read. Nothing sends it anywhere. Log in the top bar shows the latest entries, opens the file in
-Finder, clears it, and has the switch that turns it off; turning it off is the last line written.
-
-One line per event: the time, the kind, and the details, separated by tabs.
-
-```
-2026-12-12T17:43:02-0800	scan	56 apps in 111 ms, Screen Time history off
-2026-12-12T17:43:12-0800	removed	Sample App, 1.24 GB, moved to the Trash
-2026-12-12T17:43:12-0800	moved	/Applications/Sample App.app → /Users/you/.Trash/Sample App.app
+```sh
+swift test                                             # core tests, in throwaway folders only
+build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores an app it makes itself
+build/Cull.app/Contents/MacOS/Cull --list              # the scan as text
+build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # what removing an app would move
+build/Cull.app/Contents/MacOS/Cull --snapshot shots    # draws every screen to PNG files
+./scripts/bench.sh                                     # Cull's own timings on this Mac
 ```
 
-Recorded: Cull opening, each scan, each review of a selection, each removal with every path moved
-and where it went, each undo, anything that failed and why, every switch flipped, each security
-check with the app names whose product names were sent, and each run of the monthly reminder. Not
-recorded: what you point at, select or search for, and the read-only commands under Run. At 1 MB
-the file is set aside as `activity.1.log`, replacing the one before it.
-
-## Speed
-
-Cull does its work in its own process: no `mdls` or `du` child processes, no cache to go stale.
-
-- **Scan.** Spotlight is asked in-process for each app's size and dates, the apps are inspected
-  side by side across the processor's cores, and an app Spotlight has no size for is measured with
-  `fts`, which reads sizes straight from the file system.
-- **Review.** Leftovers are sized side by side the same way.
-- **Icons.** Each icon is drawn once at the size it is shown and kept, rather than holding the
-  system's 1024-pixel original for every app.
-- **At rest.** Nothing redraws unless an icon is mid-crumble, and nothing runs when the window is
-  closed.
-
-`./scripts/bench.sh` prints the figures for the Mac it runs on, and times Mole's
-`mo uninstall --list` beside them when Mole is installed. On the Mac this was written on (49 apps,
-other work running, 10 December 2026, Mole 1.76.0):
-
-| Listing the installed apps | Time |
-|---|---|
-| `Cull --list` | 110 ms |
-| `mo uninstall --list` | 11.8 s |
-| `mo uninstall --list` without its Homebrew lookup | 9.0 s |
-
-Both are whole-command times, repeated five times with the same result. A second pass while the
-Mac was busier gave 230 ms for Cull and 20 s for Mole. Mole lists 54 apps and Cull 57: the same 54,
-plus three in Downloads that Mole's fixed folder list does not reach. Cull is 3.5 MB on disk and Mole 12 MB; Cull
-holds 65 MB of memory with its window open.
-
-On a Mac that is nobody's, GitHub's macOS 26 runner (a virtual Apple M1 with 22 apps, 13 December
-2026, the Benchmark workflow in this repository): Cull's first scan on the freshly started machine
-took 141 ms and repeated scans 15 ms. Mole's three listings took 12.0 s, 5.4 s and 4.5 s.
-
-## Known limits
-
-- Data nested under a vendor folder (`Application Support/Google/Chrome`) is not found.
-- Background daemons installed outside the bundle keep running until the next restart.
-- Apps kept inside a Library folder, such as games Steam manages, are not listed.
-- An app outside the Applications folders that has never been opened is not listed, and with
-  Spotlight off only the Applications folders are searched.
-- The security check matches by version number alone. A vendor that patches without changing the
-  version, or a database entry with a wrong range, gives a wrong answer.
+All of these only read, except the self-test, which touches nothing but the throwaway app it
+creates. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest; [SECURITY.md](SECURITY.md) says how to
+report a security problem.
 
 ## Licence
 
-MIT, in `LICENSE`. `CONTRIBUTING.md` says how to build and what a change needs; `SECURITY.md` says
-how to report a security problem; `CHECKLIST.md` is what is left before a first release.
+[MIT](LICENSE).

@@ -64,9 +64,11 @@ for it exists.
 - [ ] **A cold-start figure on a real Mac.** Run `sudo purge && ./scripts/bench.sh` in Terminal and
       put the "First scan" line in the README. The runner's 141 ms is a first scan on a fresh
       machine, but a virtual one with 22 apps.
-- [ ] **Screenshots in the README.** Drawn, but held back from the public repository: they come
-      from the author's Mac and show the apps installed on it. They sit on the local branch
-      `timeline`, with the README lines that show them.
+- [x] **Screenshots in the README**, in `docs/`, drawn by `Cull --snapshot <folder> --demo` from
+      invented apps, so they show nobody's Mac.
+- [x] **A README people can read**: what it is, how to install it, how it works in four steps,
+      and a benchmark beside Mole, Pearcleaner, PureMac and AppCleaner. The reference text moved
+      to `docs/how-it-works.md`.
 - [x] **A contributing note**, `CONTRIBUTING.md`.
 - [x] **A way to report a security problem**, `SECURITY.md`. It points at GitHub's private
       "Report a vulnerability", which has to be switched on in the repository's settings.
