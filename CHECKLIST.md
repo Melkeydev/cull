@@ -58,6 +58,13 @@ for it exists.
       `scripts/release.sh` takes `CULL_SIGN_IDENTITY` and `CULL_NOTARY_PROFILE`; that path has
       never been run, and the signed build needs one removal through Finder to check the password
       prompt still appears.
+- [ ] **Homebrew's own list** (`brew install --cask cull`, no tap). Not possible yet. Homebrew's
+      rules, read on 12 December 2026 (docs.brew.sh, "Package Acceptance Policy" and "Acceptable
+      Casks"), ask for three things Cull does not have:
+  - [ ] The repository is at least 30 days old. It was created on 12 December 2026.
+  - [ ] Notability: 75 stars, 30 forks or 30 watchers when someone else submits it; 225 stars,
+        90 forks or 90 watchers when the author does.
+  - [ ] The app passes Gatekeeper, which means the Developer ID signature and notarisation above.
 - [ ] **Updates.** Cull does not tell you when a new version exists. Rerunning the installer or
       `brew upgrade cull` updates it.
 

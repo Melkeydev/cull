@@ -41,6 +41,9 @@ before you run it; it is short.
 
 **Homebrew**
 
+Cull is not in Homebrew's own list yet, so the first two lines tell Homebrew to read the formula
+from this repository:
+
 ```sh
 brew tap melkeydev/cull https://github.com/Melkeydev/cull
 brew trust melkeydev/cull
@@ -64,7 +67,7 @@ This is the only route that needs a compiler: Swift 6, which comes with Xcode 16
 | **Checked on** | Fresh Macs with macOS 15 and 26 on Apple silicon and macOS 15 on Intel, by the [Install workflow](.github/workflows/install.yml): each installs Cull, then removes and restores a throwaway app with it. macOS 14 is supported but has not been tried. |
 | **Update** | Run the same command again, or `brew upgrade cull`. |
 | **Uninstall** | Drag Cull to the Trash, or `brew uninstall cull`. What it keeps is in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
-| **Not yet** | A download you can double-click. Cull is not yet signed with an Apple Developer ID, so a copy downloaded in a browser is blocked by macOS until you allow it in System Settings. The two commands above do not have that problem. |
+| **Not yet** | A download you can double-click, and a plain `brew install cull`. Cull is not yet signed with an Apple Developer ID, so a copy downloaded in a browser is blocked by macOS until you allow it in System Settings; the two commands above do not have that problem. Homebrew's own list needs that signature too, and a project older and better known than this one is today. |
 
 ## How it works
 
