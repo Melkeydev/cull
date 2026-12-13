@@ -10,6 +10,7 @@ or with Homebrew:
 
 ```sh
 brew tap melkeydev/cull https://github.com/Melkeydev/cull
+brew trust melkeydev/cull
 brew install cull
 ```
 

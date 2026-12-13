@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15-intel, macos-latest]
+        os: [macos-15, macos-15-intel, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-latest]
+        os: [macos-15, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -36,6 +36,7 @@ jobs:
       - name: Install with Homebrew
         run: |
           brew tap melkeydev/cull https://github.com/Melkeydev/cull
+          brew trust melkeydev/cull
           brew install cull
       - run: cull --list
       - run: cull --selftest

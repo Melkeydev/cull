@@ -1,6 +1,7 @@
 # Homebrew formula for Cull, served from this repository:
 #
 #   brew tap melkeydev/cull https://github.com/Melkeydev/cull
+#   brew trust melkeydev/cull
 #   brew install cull
 #
 # It installs the released build, so nothing is compiled. `brew install --HEAD cull` builds the
