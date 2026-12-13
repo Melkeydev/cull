@@ -4,10 +4,11 @@ import SwiftUI
 
 /// `Cull --snapshot <folder>`: draws the real screens with real scan data into PNG files, without
 /// showing a window. Read-only. It exists so the interface can be reviewed where
-/// screen capture is not allowed.
+/// screen capture is not allowed. With `--demo` the apps are invented ones, for pictures that
+/// show nobody's Mac.
 @MainActor
 enum Snapshot {
-    static func run(into folder: URL) {
+    static func run(into folder: URL, isDemo: Bool = false) {
         NSApplication.shared.setActivationPolicy(.accessory)
         Task {
             let model = AppModel()
@@ -17,7 +18,7 @@ enum Snapshot {
             let log = ActivityLog(file: folder.appending(path: "activity.log"))
             log.clear()
             model.activity = log
-            await model.scan()
+            if isDemo { model.stage(Demo.apps()) } else { await model.scan() }
             for stop in Welcome.Stop.allCases {
                 await draw(Welcome(model: model, stop: stop), CGSize(width: stop == .intro ? 940 : 1100, height: stop == .intro ? 600 : 720),
                            to: folder.appending(path: "tour-\(stop.rawValue)-\(stop.title.lowercased().replacing(" ", with: "-")).png"))
@@ -27,8 +28,8 @@ enum Snapshot {
             await draw(Welcome(model: model, stop: .screenTime, startsPlayed: true), CGSize(width: 1100, height: 720),
                        to: folder.appending(path: "tour-2-screen-time-on.png"))
             model.selection = Set(model.visible.prefix(4).dropFirst().map(\.id))
-            await model.review()
-            let plan = model.plan ?? RemovalPlan(entries: [])
+            if !isDemo { await model.review() }
+            let plan = isDemo ? Demo.plan(for: model.selected) : model.plan ?? RemovalPlan(entries: [])
             model.plan = nil
 
             let window = CGSize(width: 1100, height: 720)

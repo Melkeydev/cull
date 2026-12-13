@@ -33,7 +33,7 @@ enum Main {
             Bench.run()
         case "--snapshot":
             Theme.registerFonts()
-            Snapshot.run(into: URL(filePath: arguments.dropFirst().first ?? "."))
+            Snapshot.run(into: URL(filePath: arguments.dropFirst().first ?? "."), isDemo: arguments.contains("--demo"))
         default:
             Theme.registerFonts()
             CullApp.main()

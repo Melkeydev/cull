@@ -12,6 +12,8 @@ enum Icons {
     }
 
     private static var cache: [Key: CGImage] = [:]
+    /// Icons handed in rather than read from an app on disk: the made-up apps in pictures.
+    private static var supplied: [URL: NSImage] = [:]
     private static let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
 
     /// The icon for display at `points` wide.
@@ -26,11 +28,15 @@ enum Icons {
         let key = Key(url: url, pixels: [32, 64, 128, 256].first { $0 >= wanted } ?? 512)
         if let ready = cache[key] { return ready }
         // A path with nothing at it (the tour's example app) gets the system's plain app icon.
-        let icon = FileManager.default.fileExists(atPath: url.path)
-            ? NSWorkspace.shared.icon(forFile: url.path) : NSWorkspace.shared.icon(for: .applicationBundle)
+        let icon = supplied[url] ?? (FileManager.default.fileExists(atPath: url.path)
+            ? NSWorkspace.shared.icon(forFile: url.path) : NSWorkspace.shared.icon(for: .applicationBundle))
         let drawn = draw(icon, pixels: key.pixels)
         cache[key] = drawn
         return drawn
+    }
+
+    static func use(_ icon: NSImage, for url: URL) {
+        supplied[url] = icon
     }
 
     /// Forgets icons for apps that are no longer installed.

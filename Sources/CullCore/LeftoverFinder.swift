@@ -6,6 +6,12 @@ public struct Leftover: Identifiable, Sendable, Hashable {
     public let category: String
     public let isSystem: Bool
     public var id: URL { url }
+
+    public init(url: URL, category: String, isSystem: Bool) {
+        self.url = url
+        self.category = category
+        self.isSystem = isSystem
+    }
 }
 
 /// Finds the files an app leaves in the Library folders.

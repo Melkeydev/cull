@@ -376,6 +376,19 @@ final class AppModel {
             ?? "Monthly reminder turned \(nudgeEnabled ? "on" : "off")")
     }
 
+    /// Swaps in a made-up Mac with every option as it is on a first launch, for pictures.
+    func stage(_ apps: [AppInfo]) {
+        self.apps = apps
+        receipts = []
+        lastRemoval = nil
+        cache = SecurityCache()
+        usesHistory = false
+        historyStatus = .off
+        nudgeEnabled = false
+        nudgeProblem = nil
+        keepsLog = true
+    }
+
     // The activity log
 
     /// Writes one line to the log, unless it has been turned off.
