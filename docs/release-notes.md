@@ -14,6 +14,16 @@ brew trust melkeydev/cull
 brew install cull
 ```
 
+## How to check what you downloaded
+
+Each release is built by this repository's release workflow on GitHub's machines and published
+with a SHA-256 checksum and a signed build attestation. The installer checks the checksum always,
+and the attestation when the GitHub CLI is installed and signed in. To check by hand:
+
+```sh
+gh attestation verify Cull.zip --repo Melkeydev/cull
+```
+
 ## Before you download the zip by hand
 
 This build is not yet signed with an Apple Developer ID or notarised. Installed by either command

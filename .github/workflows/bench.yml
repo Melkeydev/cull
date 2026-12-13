@@ -3,11 +3,16 @@ name: Benchmark
 # Run by hand from the Actions tab: times Cull and other app removers on a Mac that is nobody's.
 on: workflow_dispatch
 
+permissions:
+  contents: read
+
 jobs:
   bench:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: sw_vers && sysctl -n machdep.cpu.brand_string
       - name: Install the others
         run: |

@@ -1,4 +1,6 @@
-# Reporting a security problem
+# Security
+
+## Reporting a problem
 
 Cull moves files to the Trash, can ask Finder to do so with an administrator password, and installs
 a launchd job when the monthly reminder is on. A flaw in any of those matters.
@@ -7,7 +9,24 @@ Please report it privately through "Report a vulnerability" on the repository's 
 GitHub, not in a public issue. Say what you did, what happened, and which version of Cull and
 macOS you were on.
 
-Things worth reporting:
+## How a release is protected
+
+- **Built in the open.** Releases are built by `.github/workflows/release.yml` on GitHub's
+  machines when a version tag is pushed, never on someone's laptop. The same run tests the build
+  and has it remove and restore a throwaway app before anything is published.
+- **Attested.** The published zip and its checksum carry a build-provenance attestation signed
+  through Sigstore. `gh attestation verify Cull.zip --repo Melkeydev/cull` checks it, and so does
+  the installer when the GitHub CLI is signed in.
+- **Least privilege.** Workflows read the repository and nothing more; only the publish job can
+  write, and only for a tag. Every action is pinned to a commit rather than a movable tag.
+- **The installer** uses HTTPS only, refuses to run as root, never uses `sudo`, verifies before it
+  unpacks, replaces only a real copy of Cull, and runs nothing until it has arrived whole.
+- **Homebrew** checks the download against the SHA-256 written in `Formula/cull.rb`.
+
+What this does not give you yet: Cull is not signed with an Apple Developer ID or notarised, so
+macOS itself cannot vouch for who built it. The attestation is the evidence in the meantime.
+
+## Things worth reporting
 
 - Any way to make Cull move, restore or overwrite a path outside the Applications folders and the
   Library folders it cleans, for example through a crafted app bundle, file name or receipt.

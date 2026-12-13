@@ -65,6 +65,19 @@ for it exists.
   - [ ] Notability: 75 stars, 30 forks or 30 watchers when someone else submits it; 225 stars,
         90 forks or 90 watchers when the author does.
   - [ ] The app passes Gatekeeper, which means the Developer ID signature and notarisation above.
+- [x] **The install path is as careful as Mole's.** Compared with Mole's `install.sh` and release
+      workflow on 12 December 2026, and matched: refuses root, runs nothing from a download cut
+      short, checksum on every download, a signed build attestation checked when the GitHub CLI is
+      signed in, workflows with read-only permissions except the publish job, actions pinned to
+      commits. Cull's installer also never uses `sudo`, which Mole's may.
+- [ ] **Repository settings only the owner can change**, each of which protects what the
+      installer serves:
+  - [ ] Protect `main` (Settings › Rules): `install.sh` is served from it, so a push to `main`
+        changes what everyone runs.
+  - [ ] Protect tags matching `v*`, so only you can trigger a release.
+  - [ ] Turn on immutable releases, so a published zip cannot be swapped afterwards.
+  - [ ] Turn on private vulnerability reporting, which `SECURITY.md` points people to.
+  - [ ] Two-factor authentication on the GitHub account, if it is not already on.
 - [ ] **Updates.** Cull does not tell you when a new version exists. Rerunning the installer or
       `brew upgrade cull` updates it.
 

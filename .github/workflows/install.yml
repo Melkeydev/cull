@@ -5,6 +5,10 @@ name: Install
 # download runs on that kind of Mac.
 on: workflow_dispatch
 
+permissions:
+  contents: read
+  attestations: read
+
 jobs:
   script:
     strategy:
@@ -15,10 +19,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: sw_vers && uname -m
-      - name: Install with the one-line installer
+      - name: Install with the one-line installer, as someone without the GitHub CLI signed in
         run: |
           curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | CULL_NO_OPEN=1 bash | tee install.log
-          ! grep -q "Building from source" install.log
+          grep -q "Verified: checksum" install.log
+          ! grep -q "from source" install.log
+      - name: Install again, refusing anything whose build attestation does not verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | CULL_NO_OPEN=1 CULL_REQUIRE_ATTESTATION=1 bash | tee install.log
+          grep -q "Verified: checksum and build attestation" install.log
+      - name: It refuses to run as root
+        run: |
+          ! curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | sudo CULL_NO_OPEN=1 bash
       - name: The installed copy lists apps
         run: /Applications/Cull.app/Contents/MacOS/Cull --list
       - name: The installed copy removes and restores a throwaway app

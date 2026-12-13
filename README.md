@@ -35,9 +35,15 @@ Cull runs on macOS 14 or newer, on Apple silicon and Intel. Nothing needs compil
 curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | bash
 ```
 
-This downloads the latest release, checks it against its published checksum, puts `Cull.app` in
-`/Applications` and opens it. It never asks for your password. [Read the script](install.sh)
-before you run it; it is short.
+This downloads the latest release, verifies it, puts `Cull.app` in `/Applications` and opens it.
+[Read the script](install.sh) before you run it; it is short.
+
+- It never asks for your password, and refuses to run with `sudo`.
+- The download is checked against the SHA-256 checksum published with the release.
+- If the GitHub CLI is installed and signed in, it is also checked against the release's signed
+  build attestation, which proves the file was built from this repository by its release
+  workflow. Set `CULL_REQUIRE_ATTESTATION=1` to refuse to install without that check.
+- It only ever replaces a copy of Cull, and a download cut short does nothing.
 
 **Homebrew**
 
