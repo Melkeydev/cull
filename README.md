@@ -22,26 +22,49 @@ moves each app and its leftover files to the Trash.
 - **It shows you what you don't use.** Most app removers wait for you to name an app.
 - **It takes the leftovers too.** Preferences, caches, containers and saved state, matched exactly.
 - **Everything can be undone.** One click puts an app and all its files back where they were.
-- **It is small and quick.** 5 MB, no dependencies, and it lists your apps in about a tenth of a second.
+- **It is small and quick.** Under 9 MB, no dependencies, and it lists your apps in about a tenth of a second.
 - **It keeps to itself.** Nothing leaves your Mac unless you ask for the security check.
 
 ## Install
 
-Cull needs macOS 14 or newer. There is no signed download yet, so for now you build it, which
-takes a minute or two and needs Xcode 16 or newer:
+Cull runs on macOS 14 or newer, on Apple silicon and Intel. Nothing needs compiling.
+
+**One line**
 
 ```sh
-git clone https://github.com/Melkeydev/cull.git
-cd cull
-./scripts/bundle.sh
-cp -R build/Cull.app /Applications/
-open /Applications/Cull.app
+curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | bash
 ```
 
-A notarised download and a Homebrew cask are on the [checklist](CHECKLIST.md).
+This downloads the latest release, checks it against its published checksum, puts `Cull.app` in
+`/Applications` and opens it. It never asks for your password. [Read the script](install.sh)
+before you run it; it is short.
 
-To remove Cull itself, drag it to the Trash. What it keeps is in `~/Library/Application Support/Cull`
-and `~/Library/Logs/Cull`.
+**Homebrew**
+
+```sh
+brew tap melkeydev/cull https://github.com/Melkeydev/cull
+brew trust melkeydev/cull
+brew install cull
+```
+
+Then `cull` opens it. Homebrew keeps the app in its own folder; to see it in Launchpad and
+Spotlight too, run `ln -sf "$(brew --prefix)/opt/cull/Cull.app" /Applications/Cull.app`.
+
+**From source**
+
+```sh
+git clone https://github.com/Melkeydev/cull.git && cd cull
+./scripts/bundle.sh && open build/Cull.app
+```
+
+This is the only route that needs a compiler: Swift 6, which comes with Xcode 16 or newer.
+
+| | |
+|---|---|
+| **Checked on** | Fresh Macs with macOS 15 and 26 on Apple silicon and macOS 15 on Intel, by the [Install workflow](.github/workflows/install.yml): each installs Cull, then removes and restores a throwaway app with it. macOS 14 is supported but has not been tried. |
+| **Update** | Run the same command again, or `brew upgrade cull`. |
+| **Uninstall** | Drag Cull to the Trash, or `brew uninstall cull`. What it keeps is in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
+| **Not yet** | A download you can double-click. Cull is not yet signed with an Apple Developer ID, so a copy downloaded in a browser is blocked by macOS until you allow it in System Settings. The two commands above do not have that problem. |
 
 ## How it works
 
@@ -88,7 +111,7 @@ Run on a Mac that is nobody's: GitHub's macOS 26 runner, a virtual Apple M1 with
 |---|---|---|---|---|---|
 | **List every installed app** | **58 ms** | 6.3 s | no command | no command | no command |
 | **Find the files that go with one app** | **142 ms** | 6.5 s | 687 ms | no command | no command |
-| **Size on disk** | **5.1 MB** | 12 MB | 14 MB | 12 MB | 7.5 MB |
+| **Size on disk** | 8.6 MB | 12 MB | 14 MB | 12 MB | 7.5 MB |
 | Version | 0.1.0 | 1.76.0 | 5.4.3 | 3.4.0 | 3.7.0 |
 | Kind | window | terminal | window, with commands | window | window |
 | Licence | MIT | GPL-3.0 | Apache 2.0 with Commons Clause | MIT | free, closed source |
@@ -102,6 +125,8 @@ How to read it:
   Pearcleaner listed six paths, among them a second app (Google Chrome for Testing) and a Safari
   cache folder. Cull matches names exactly on purpose; the cost is that it misses data nested
   under a vendor's folder, such as `Application Support/Google/Chrome`.
+- **Size is the released build**, which runs on both Apple silicon and Intel. Built for one kind
+  of Mac, Cull is 5.1 MB.
 - **A virtual machine is noisy.** A run earlier the same hour gave 50 ms and 5.2 s for the
   listing. On the author's Mac (Apple M2 Ultra, 56 apps) it was 118 ms for Cull and 11.2 s for Mole.
 

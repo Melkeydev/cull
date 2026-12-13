@@ -31,10 +31,10 @@ for it exists.
       re-signed, no process existed six seconds later, a second `open` worked, and macOS wrote no
       crash report. That points at macOS registering the fresh copy rather than at Cull, but it has
       not been reproduced on purpose.
-- [ ] **A second Mac.** Half done. The tests, the build and the self-test pass on GitHub's
-      macOS 26 runner (Apple silicon, virtual), as well as on the author's macOS 27 Mac. The
-      package says macOS 14; nobody has run it there, or on an Intel Mac, and nobody has looked at
-      the window anywhere but the author's Mac.
+- [ ] **Other Macs.** Mostly done. The released build installs and passes the self-test on fresh
+      GitHub runners: macOS 15 and 26 on Apple silicon, and macOS 15 on a real Intel machine.
+      Still open: macOS 14, which the package claims but GitHub no longer offers a machine for,
+      and nobody has looked at the window anywhere but the author's Mac.
 - [x] **A bundle identifier you own.** Now `dev.melkey.Cull`. Your settings were copied across.
 - [x] **Check the name.** Nothing established uses it for this, but it is not untouched.
       Homebrew has no formula or cask called `cull`. GitHub has two small projects: `polidisio/CullApp`,
@@ -43,16 +43,23 @@ for it exists.
       apps. The Mac App Store has "Cull: Photo Picker" and a dozen other photo-culling apps, so
       people searching for "cull mac" meet photo software first. Trademarks were not checked.
 
-## Before anyone downloads a build
+## Installing it
 
-- [ ] **Sign with a Developer ID and notarise.** This Mac has an Apple Development certificate
-      only, which other Macs do not trust. A Developer ID needs the paid Apple Developer
-      Program. `scripts/release.sh` takes `CULL_SIGN_IDENTITY` and `CULL_NOTARY_PROFILE`; that
-      path has never been run, and the signed build needs one removal through Finder to check the
-      password prompt still appears.
-- [ ] **A release.** `./scripts/release.sh` builds `build/Cull-0.1.0.zip` (2.2 MB, ad-hoc signed
-      today). Still to do: a version tag and the upload.
-- [ ] **A Homebrew cask**, once a release has a download address.
+- [x] **A release.** v0.1.0, built for Apple silicon and Intel by `.github/workflows/release.yml`
+      when a tag is pushed, with a checksum. To ship the next one: change the version in
+      `Support/Info.plist`, push a tag `vX.Y.Z`, then put the new checksum in `Formula/cull.rb`.
+- [x] **A one-line installer**, `install.sh`: downloads the release, checks the checksum, installs
+      without sudo. Checked on three kinds of fresh Mac.
+- [x] **Homebrew**, from this repository as a tap (`Formula/cull.rb`). Checked on two fresh Macs.
+- [ ] **Sign with a Developer ID and notarise.** Needs the paid Apple Developer Program. It is
+      what makes these possible: a download people can double-click, a cask in Homebrew's own
+      list (`brew install --cask cull`, no tap or trust step), and permissions (Full Disk Access,
+      control of Finder) that survive an update instead of being asked for again each time.
+      `scripts/release.sh` takes `CULL_SIGN_IDENTITY` and `CULL_NOTARY_PROFILE`; that path has
+      never been run, and the signed build needs one removal through Finder to check the password
+      prompt still appears.
+- [ ] **Updates.** Cull does not tell you when a new version exists. Rerunning the installer or
+      `brew upgrade cull` updates it.
 
 ## Worth having on day one
 
