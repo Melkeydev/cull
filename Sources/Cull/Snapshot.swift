@@ -11,7 +11,21 @@ enum Snapshot {
         NSApplication.shared.setActivationPolicy(.accessory)
         Task {
             let model = AppModel()
+            model.animates = false
+            model.isWelcoming = false
+            // A log of its own, beside the pictures, so drawing the screens leaves the real one alone.
+            let log = ActivityLog(file: folder.appending(path: "activity.log"))
+            log.clear()
+            model.activity = log
             await model.scan()
+            for stop in Welcome.Stop.allCases {
+                await draw(Welcome(model: model, stop: stop), CGSize(width: stop == .intro ? 940 : 1100, height: stop == .intro ? 600 : 720),
+                           to: folder.appending(path: "tour-\(stop.rawValue)-\(stop.title.lowercased().replacing(" ", with: "-")).png"))
+            }
+            await draw(Welcome(model: model, stop: .undo, startsPlayed: true), CGSize(width: 1100, height: 720),
+                       to: folder.appending(path: "tour-1-undo-removed.png"))
+            await draw(Welcome(model: model, stop: .screenTime, startsPlayed: true), CGSize(width: 1100, height: 720),
+                       to: folder.appending(path: "tour-2-screen-time-on.png"))
             model.selection = Set(model.visible.prefix(4).dropFirst().map(\.id))
             await model.review()
             let plan = model.plan ?? RemovalPlan(entries: [])
@@ -19,12 +33,20 @@ enum Snapshot {
 
             let window = CGSize(width: 1100, height: 720)
             await draw(ContentView(model: model), window, to: folder.appending(path: "main.png"))
+            // As if the pointer were resting on the largest unused app.
+            model.hovered = model.idle.max { $0.size < $1.size }?.id
+            await draw(ContentView(model: model), window, to: folder.appending(path: "hover.png"))
+            model.hovered = nil
             await draw(ReviewSheet(model: model, plan: plan), CGSize(width: 640, height: 520),
                        titleBar: false, to: folder.appending(path: "review.png"))
             // Running apps sort first here, to show how rows that cannot be removed look.
             model.filter = .all
             model.ascending = false
             await draw(ContentView(model: model), window, to: folder.appending(path: "all.png"))
+            model.filter = .year
+            model.sort(by: .size)
+            await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "small.png"))
+            model.sort(by: .lastUsed)
 
             // From here on the screens need state that only comes from acting, so it is made up:
             // a removal that can be undone, and findings for the first few apps the database covers.
@@ -34,9 +56,21 @@ enum Snapshot {
             model.lastRemoval = Removal(count: 2, bytes: 1_610_000_000, receipts: [sample])
             model.receipts = [sample, Receipt(date: .now.addingTimeInterval(-3 * 86_400), appName: "Another App", bytes: 370_000_000, items: [])]
             await draw(ContentView(model: model), window, to: folder.appending(path: "undo.png"))
-            await draw(HStack(alignment: .top, spacing: 24) { OptionsPanel(model: model); HistoryPanel(model: model) }
-                .padding(24).background(Color.black), CGSize(width: 772, height: 330),
+            await draw(HStack(alignment: .top, spacing: 16) {
+                OptionPanel(model: model, option: .screenTime)
+                OptionPanel(model: model, option: .reminder)
+                HistoryPanel(model: model)
+            }
+            .padding(16).background(Color.black), CGSize(width: 1084, height: 230),
                        titleBar: false, to: folder.appending(path: "panels.png"))
+            log.record(.removed, "Sample App, 1.24 GB, moved to the Trash")
+            log.record(.moved, "/Applications/Sample App.app → /Users/you/.Trash/Sample App.app")
+            log.record(.moved, "/Users/you/Library/Application Support/com.sample.app → /Users/you/.Trash/com.sample.app")
+            log.record(.problem, "/Applications/Another App.app: Still running. Quit it first.")
+            log.record(.restored, "Sample App, 2 of 2 items back where they were")
+            log.record(.setting, "Monthly reminder turned on")
+            model.readLog()
+            await draw(LogPanel(model: model), CGSize(width: 400, height: 520), titleBar: false, to: folder.appending(path: "log.png"))
 
             model.mode = .security
             await draw(ContentView(model: model), window, to: folder.appending(path: "security-empty.png"))

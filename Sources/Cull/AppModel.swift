@@ -5,30 +5,41 @@ enum Mode {
     case unused, security
 }
 
-enum IdleFilter: Int, CaseIterable, Identifiable {
-    case month = 30, quarter = 90, halfYear = 180, year = 365, all = 0
+/// How long an app must have gone unused to count: where the cut rests on the timeline.
+struct IdleFilter: Identifiable, Hashable {
+    let days: Int
+    let label: String
+    var id: Int { days }
 
-    var id: Int { rawValue }
-    var label: String {
-        switch self {
-        case .month: "1 month"
-        case .quarter: "3 months"
-        case .halfYear: "6 months"
-        case .year: "1 year"
-        case .all: "All apps"
-        }
-    }
+    static let all = IdleFilter(days: 0, label: "All apps")
+    static let halfYear = IdleFilter(days: 180, label: "6 months")
+    static let year = IdleFilter(days: 365, label: "1 year")
+
+    /// Every place the cut can rest, nearest first.
+    static let stops = [
+        all, IdleFilter(days: 7, label: "1 week"), IdleFilter(days: 14, label: "2 weeks"),
+        IdleFilter(days: 30, label: "1 month"), IdleFilter(days: 60, label: "2 months"),
+        IdleFilter(days: 90, label: "3 months"), halfYear, IdleFilter(days: 270, label: "9 months"), year,
+        IdleFilter(days: 548, label: "18 months"), IdleFilter(days: 730, label: "2 years"),
+    ]
+    /// The stops named along the axis.
+    static let ticks = stops.filter { [0, 7, 30, 90, 180, 365, 730].contains($0.days) }
 }
 
 enum SortKey {
     case name, lastUsed, size
 }
 
-/// The choices that stay off until the user turns them on.
+/// The choices that stay off until the user turns them on, and the log, which is kept until
+/// they turn it off.
 enum Preference {
     static let history = "usesHistory"
     static let nudge = "monthlyReminder"
     static let securityConsent = "securityConsent"
+    static let welcomed = "hasSeenTour"
+    static let log = "keepsLog"
+
+    static var keepsLog: Bool { UserDefaults.standard.object(forKey: log) as? Bool ?? true }
 }
 
 /// Whether the optional Screen Time history made it into the last scan.
@@ -79,6 +90,8 @@ struct Removal {
 final class AppModel {
     var apps: [AppInfo] = []
     var mode = Mode.unused
+    /// False when the screens are being drawn to image files, where nothing can move.
+    var animates = true
     var isScanning = false
     var isRemoving = false
     var filter = IdleFilter.halfYear
@@ -90,6 +103,8 @@ final class AppModel {
     var outcome: String?
     /// The app under the pointer, in the map or the list, so each can light up the other.
     var hovered: AppInfo.ID?
+    /// The tour is covering the window: on the first launch, or when asked for again.
+    var isWelcoming = !UserDefaults.standard.bool(forKey: Preference.welcomed)
 
     // Undo
     var lastRemoval: Removal?
@@ -101,6 +116,13 @@ final class AppModel {
     private(set) var historyStatus = HistoryStatus.off
     private(set) var nudgeEnabled = UserDefaults.standard.bool(forKey: Preference.nudge) && Nudge.isInstalled
     private(set) var nudgeProblem: String?
+
+    // Activity log
+    private(set) var keepsLog = Preference.keepsLog
+    /// Where what Cull does is written down. Nil when the screens are only being timed.
+    var activity: ActivityLog? = ActivityLog()
+    /// The latest of the log, for its panel. Read from the file when the panel opens.
+    private(set) var logEntries: [ActivityLog.Entry] = []
 
     // Security
     var cache = SecurityCache.load()
@@ -115,7 +137,7 @@ final class AppModel {
 
     /// Whether the app has been idle for at least the chosen time.
     func isCandidate(_ app: AppInfo) -> Bool {
-        filter == .all || app.idleDays() >= filter.rawValue
+        filter == .all || app.idleDays() >= filter.days
     }
 
     var idle: [AppInfo] { apps.filter(isCandidate) }
@@ -152,6 +174,60 @@ final class AppModel {
         return ("sitting in \(count)", "you have not used for \(filter.label) or more")
     }
 
+    /// The list's order in words.
+    var sortDescription: String {
+        switch (sort, ascending) {
+        case (.name, true): "A to Z"
+        case (.name, false): "Z to A"
+        case (.lastUsed, true): "longest unused first"
+        case (.lastUsed, false): "most recent first"
+        case (.size, true): "smallest first"
+        case (.size, false): "largest first"
+        }
+    }
+
+    // The timeline
+
+    /// How far an app's icon is crumbled right now. Icons are whole until you point at one; then
+    /// it breaks up as far as its age has earned.
+    func crumble(_ app: AppInfo) -> Double {
+        hovered == app.id ? Dust.dissolve(days: app.idleDays()) : 0
+    }
+
+    /// How strongly an app is drawn: the apps the current view is about are at full strength.
+    func emphasis(_ app: AppInfo) -> Double {
+        if hovered == app.id { return 1 }
+        switch mode {
+        case .unused: return isCandidate(app) || selection.contains(app.id) ? 1 : 0.5
+        case .security: return advisory(for: app) != nil ? 1 : isChecked(app) ? 0.7 : 0.32
+        }
+    }
+
+    /// What the timeline says about the app under the pointer.
+    func note(for app: AppInfo) -> String {
+        var parts = [app.size.fileSize, app.usage == .running ? "in use" : app.lastUsedText().lowercased()]
+        if let place = app.place { parts.append("in \(place)") }
+        if let advisory = advisory(for: app) {
+            parts.append("\(advisory.vulnerabilities.count) known \(advisory.vulnerabilities.count == 1 ? "flaw" : "flaws")")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // What the top bar says about each feature
+
+    var undoState: String {
+        receipts.isEmpty ? "nothing yet" : receipts.count == 1 ? "1 app" : "\(receipts.count) apps"
+    }
+
+    var historyState: String {
+        guard usesHistory else { return "off" }
+        return switch historyStatus {
+        case .noAccess: "needs access"
+        case .unreadable: "unavailable"
+        default: "on"
+        }
+    }
+
     func sort(by key: SortKey) {
         if sort == key {
             ascending.toggle()
@@ -176,12 +252,15 @@ final class AppModel {
 
     /// Once per launch, before the first scan.
     func start() async {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        log(.opened, "Cull \(version ?? "")")
         if nudgeEnabled { Nudge.refresh() }
         await scan()
     }
 
     func scan() async {
         isScanning = true
+        let started = ContinuousClock.now
         let wantsHistory = usesHistory
         let (found, status) = await Task.detached { () -> ([AppInfo], HistoryStatus) in
             var scanner = AppScanner()
@@ -199,9 +278,12 @@ final class AppModel {
             return (scanner.scan(), status)
         }.value
         apps = found.filter { $0.url != Bundle.main.bundleURL }
+        Icons.keep(Set(apps.map(\.url)))
         historyStatus = status
         selection.formIntersection(apps.map(\.id))
         isScanning = false
+        let took = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds], width: .abbreviated))
+        log(.scan, "\(apps.count) apps in \(took), Screen Time history \(historyState)")
     }
 
     /// Builds the plan for the current selection and opens the review sheet.
@@ -210,13 +292,17 @@ final class AppModel {
         let installed = apps
         let entries = await Task.detached {
             let leftovers = LeftoverFinder().find(for: targets, installed: installed)
-            return targets.map { app in
-                RemovalPlan.Entry(app: app, items: (leftovers[app.url] ?? []).map {
-                    RemovalPlan.Item(leftover: $0, size: DiskSize.of($0.url))
-                })
+            let found = targets.map { leftovers[$0.url] ?? [] }
+            var sizes = DiskSize.of(found.flatMap { $0.map(\.url) })[...]
+            return zip(targets, found).map { app, items in
+                defer { sizes = sizes.dropFirst(items.count) }
+                return RemovalPlan.Entry(app: app, items: zip(items, sizes).map { RemovalPlan.Item(leftover: $0, size: $1) })
             }
         }.value
-        plan = RemovalPlan(entries: entries)
+        let plan = RemovalPlan(entries: entries)
+        self.plan = plan
+        let items = entries.reduce(0) { $0 + $1.items.count }
+        log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) with \(items) leftover \(items == 1 ? "item" : "items")")
     }
 
     func remove(_ plan: RemovalPlan) async {
@@ -235,6 +321,13 @@ final class AppModel {
             outcome = report.failed.sorted { $0.key.path < $1.key.path }
                 .map { "\($0.key.lastPathComponent): \($0.value)" }.joined(separator: "\n")
         }
+        for request in gone {
+            log(.removed, "\(request.name), \(request.bytes.fileSize), moved to the Trash")
+        }
+        for item in report.receipts.flatMap(\.items) {
+            log(.moved, "\(item.original.path) → \(item.trashed.path)")
+        }
+        log(problems: report.failed)
         await scan()
     }
 
@@ -245,6 +338,9 @@ final class AppModel {
         for receipt in targets {
             let failed = await Remover().restore(receipt)
             problems += failed.sorted { $0.key.path < $1.key.path }.map { "\($0.key.lastPathComponent): \($0.value)" }
+            let back = receipt.items.count - failed.count
+            log(.restored, "\(receipt.appName), \(back) of \(receipt.items.count) \(receipt.items.count == 1 ? "item" : "items") back where \(back == 1 ? "it was" : "they were")")
+            log(problems: failed)
         }
         isRemoving = false
         lastRemoval = nil
@@ -262,6 +358,7 @@ final class AppModel {
     func setUsesHistory(_ isOn: Bool) async {
         usesHistory = isOn
         UserDefaults.standard.set(isOn, forKey: Preference.history)
+        log(.setting, "Screen Time history turned \(isOn ? "on" : "off")")
         await scan()
     }
 
@@ -275,5 +372,38 @@ final class AppModel {
             nudgeEnabled = false
         }
         UserDefaults.standard.set(nudgeEnabled, forKey: Preference.nudge)
+        log(.setting, nudgeProblem.map { "Monthly reminder could not be turned on. \($0)" }
+            ?? "Monthly reminder turned \(nudgeEnabled ? "on" : "off")")
+    }
+
+    // The activity log
+
+    /// Writes one line to the log, unless it has been turned off.
+    func log(_ event: ActivityLog.Event, _ detail: String) {
+        if keepsLog { activity?.record(event, detail) }
+    }
+
+    func log(problems: [URL: String]) {
+        for (url, reason) in problems.sorted(by: { $0.key.path < $1.key.path }) {
+            log(.problem, "\(url.path): \(reason)")
+        }
+    }
+
+    /// Turning the log off is the last thing it records, so the gap that follows explains itself.
+    func setKeepsLog(_ isOn: Bool) {
+        if !isOn { log(.setting, "Activity log turned off") }
+        keepsLog = isOn
+        UserDefaults.standard.set(isOn, forKey: Preference.log)
+        if isOn { log(.setting, "Activity log turned on") }
+        readLog()
+    }
+
+    func readLog() {
+        logEntries = activity?.recent(200) ?? []
+    }
+
+    func clearLog() {
+        activity?.clear()
+        readLog()
     }
 }

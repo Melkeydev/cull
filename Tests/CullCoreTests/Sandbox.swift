@@ -22,11 +22,12 @@ struct Sandbox {
     }
 
     @discardableResult
-    func makeApp(_ relativePath: String, bundleID: String) throws -> URL {
+    func makeApp(_ relativePath: String, bundleID: String, isBackgroundOnly: Bool = false) throws -> URL {
         let url = apps.appending(path: relativePath)
         let contents = url.appending(path: "Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        let plist: [String: Any] = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": "1.2"]
+        var plist: [String: Any] = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": "1.2"]
+        if isBackgroundOnly { plist["LSBackgroundOnly"] = true }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: contents.appending(path: "Info.plist"))
         return url

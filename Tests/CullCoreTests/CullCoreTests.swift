@@ -31,22 +31,55 @@ import Testing
 }
 
 @Suite struct ScannerTests {
-    @Test func findsAppsOneFolderDeepAndSkipsSymlinksAndNestedBundles() throws {
+    @Test func findsAppsHoweverDeepAndSkipsWhatIsPartOfSomethingElse() throws {
         let box = try Sandbox()
         defer { box.cleanUp() }
         let top = try box.makeApp("Top.app", bundleID: "com.acme.top")
         try box.makeApp("Suite/Inner.app", bundleID: "com.acme.inner")
-        try box.makeApp("Suite/Deeper/TooDeep.app", bundleID: "com.acme.deep")
+        try box.makeApp("Suite/Deeper/Deepest/Deep.app", bundleID: "com.acme.deep")
+        // Placed in the folder on its own, a program with no window is still an app to list.
+        try box.makeApp("Agent.app", bundleID: "com.acme.agent", isBackgroundOnly: true)
+        // Filed beside another app, it is that app's helper.
+        try box.makeApp("Suite/Utils/Reporter.app", bundleID: "com.acme.reporter", isBackgroundOnly: true)
+        try box.makeApp("Installer.bundle/Inside.app", bundleID: "com.acme.inside")
+        try box.makeApp(".staging/Staged.app", bundleID: "com.acme.staged")
         try box.makeApp("Top.app/Contents/Helpers/Helper.app", bundleID: "com.acme.top.helper")
         try FileManager.default.createSymbolicLink(at: box.apps.appending(path: "Link.app"), withDestinationURL: top)
 
         let apps = AppScanner(roots: [box.apps], userLibrary: box.userLibrary).scan()
-        #expect(Set(apps.map(\.name)) == ["Top", "Inner"])
+        #expect(Set(apps.map(\.name)) == ["Top", "Inner", "Deep", "Agent"])
         let found = try #require(apps.first { $0.name == "Top" })
         #expect(found.bundleID == "com.acme.top")
         #expect(found.version == "1.2")
         #expect(found.size > 0)
         #expect(!found.needsAdmin)
+    }
+
+    @Test func anAppFoundElsewhereMustStandOnItsOwn() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        func make(_ relativePath: String) throws -> String {
+            let url = box.root.appending(path: relativePath)
+            try FileManager.default.createDirectory(at: url.appending(path: "Contents"), withIntermediateDirectories: true)
+            return url.path
+        }
+        let finder = AppFinder(roots: [box.apps], searchesEverywhere: false, libraries: [box.userLibrary, box.systemLibrary])
+
+        let loose = try #require(finder.standsAlone(try make("Downloads/Loose.app")))
+        #expect(!loose.isInstalled && !loose.isTopLevel)
+        let onAnotherDisk = try #require(finder.standsAlone(try make("Disk/Applications/Games/Game.app")))
+        #expect(onAnotherDisk.isInstalled && !onAnotherDisk.isTopLevel)
+        #expect(try #require(finder.standsAlone(try make("Applications/Direct.app"))).isTopLevel)
+
+        #expect(finder.standsAlone(try make("Home/Library/Application Support/Steam/Game.app")) == nil)
+        #expect(finder.standsAlone(try make("Downloads/.Trash/Gone.app")) == nil)
+        #expect(finder.standsAlone(try make("Downloads/Setup.bundle/Inner.app")) == nil)
+        #expect(finder.standsAlone(try make("Downloads/Outer.app/Contents/Helper.app")) == nil)
+        #expect(finder.standsAlone(box.root.appending(path: "Downloads/Missing.app").path) == nil)
+        let link = box.root.appending(path: "Downloads/Link.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(filePath: loose.url.path))
+        #expect(finder.standsAlone(link.path) == nil)
+        #expect(finder.standsAlone("/System/Applications/Calculator.app") == nil)
     }
 
     @Test func stateFilesCountAsActivityWhenSpotlightHasNoRecord() throws {

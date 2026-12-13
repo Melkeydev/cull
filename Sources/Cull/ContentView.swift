@@ -3,15 +3,18 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var model: AppModel
-    @State private var showsOptions = false
-    @State private var showsHistory = false
+    @State private var panel: Panel?
+
+    private enum Panel {
+        case removed, screenTime, reminder, log
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
             hero
             HStack(spacing: 16) {
-                MapView(model: model)
+                Timeline(model: model)
                 Group {
                     if model.mode == .unused {
                         CandidateList(model: model)
@@ -19,13 +22,17 @@ struct ContentView: View {
                         SecurityList(model: model)
                     }
                 }
-                .frame(width: 410)
+                .frame(width: 430)
             }
             .padding(.horizontal, Theme.gutter)
             footer
         }
         .foregroundStyle(Theme.text)
         .background(Backdrop())
+        .accessibilityHidden(model.isWelcoming)
+        .overlay {
+            if model.isWelcoming { Welcome(model: model).transition(.opacity) }
+        }
         .preferredColorScheme(.dark)
         .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
         .sheet(item: $model.detail) { app in
@@ -44,40 +51,63 @@ struct ContentView: View {
         }
     }
 
+    /// The two views on the left; on the right, each thing Cull does beyond removing apps, by
+    /// name, with where it stands. A window too narrow for all of that keeps the names.
     private var topBar: some View {
-        HStack(spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            topBar(isCompact: false)
+            topBar(isCompact: true)
+        }
+    }
+
+    private func topBar(isCompact: Bool) -> some View {
+        HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(Theme.ember).frame(width: 9, height: 9)
+                BrandMark()
                 Text("Cull").font(.geist(15, .semibold))
             }
-            HStack(spacing: 2) {
-                Segment(title: "Unused", isSelected: model.mode == .unused) { model.mode = .unused }
-                Segment(title: "Security", isSelected: model.mode == .security, badge: model.vulnerable.count) {
-                    model.mode = .security
-                }
+            HStack(spacing: 20) {
+                ModeTab(title: "Unused apps", isSelected: model.mode == .unused) { model.mode = .unused }
+                ModeTab(
+                    title: "Security", state: model.securityState, badge: model.vulnerable.count,
+                    isSelected: model.mode == .security
+                ) { model.mode = .security }
             }
-            .padding(4)
-            .background(Theme.hover, in: .capsule)
-            .padding(.leading, 8)
+            .padding(.leading, 22)
+            .padding(.top, 8)
 
-            Spacer()
-            if model.mode == .unused {
-                FilterControl(selection: $model.filter)
-                Spacer()
+            Spacer(minLength: 12)
+            FeatureChip(symbol: "arrow.uturn.backward", title: "Undo", state: model.undoState, isLit: !model.receipts.isEmpty, isCompact: isCompact) {
+                panel = .removed
             }
-            IconButton(symbol: "clock.arrow.circlepath", label: "Removed apps", badge: !model.receipts.isEmpty) {
-                showsHistory = true
+            .popover(isPresented: showing(.removed), arrowEdge: .bottom) { HistoryPanel(model: model) }
+            FeatureChip(symbol: "hourglass", title: "Screen Time", state: model.historyState, isLit: model.usesHistory, isCompact: isCompact) {
+                panel = .screenTime
             }
-            .popover(isPresented: $showsHistory, arrowEdge: .bottom) { HistoryPanel(model: model) }
-            IconButton(symbol: "slider.horizontal.3", label: "Options") { showsOptions = true }
-                .popover(isPresented: $showsOptions, arrowEdge: .bottom) { OptionsPanel(model: model) }
+            .popover(isPresented: showing(.screenTime), arrowEdge: .bottom) { OptionPanel(model: model, option: .screenTime) }
+            FeatureChip(symbol: "bell.fill", title: "Reminder", state: model.nudgeEnabled ? "monthly" : "off", isLit: model.nudgeEnabled, isCompact: isCompact) {
+                panel = .reminder
+            }
+            .popover(isPresented: showing(.reminder), arrowEdge: .bottom) { OptionPanel(model: model, option: .reminder) }
+            FeatureChip(symbol: "list.bullet", title: "Log", state: model.keepsLog ? "on" : "off", isLit: model.keepsLog, isCompact: isCompact) {
+                model.readLog()
+                panel = .log
+            }
+            .popover(isPresented: showing(.log), arrowEdge: .bottom) { LogPanel(model: model) }
             IconButton(symbol: "arrow.clockwise", label: "Rescan") { Task { await model.scan() } }
                 .disabled(model.isScanning)
                 .opacity(model.isScanning ? 0.4 : 1)
+            IconButton(symbol: "questionmark", label: "Show the tour") {
+                withAnimation(.snappy(duration: 0.3)) { model.isWelcoming = true }
+            }
         }
         .animation(.snappy(duration: 0.2), value: model.mode)
         .padding(.horizontal, Theme.gutter)
         .padding(.top, 4)
+    }
+
+    private func showing(_ which: Panel) -> Binding<Bool> {
+        Binding(get: { panel == which }, set: { if !$0 && panel == which { panel = nil } })
     }
 
     /// The answer first: the space idle apps hold, or how many apps need an update.
@@ -104,14 +134,22 @@ struct ContentView: View {
                 Text(caption.detail).font(.geist(15)).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 16)
-            if model.mode == .unused { HeatLegend() } else { SeverityLegend() }
+            if model.mode == .unused {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Each app sits where you last used it. Bigger icon, more space.")
+                    Text("Point at one to see how far it has crumbled.")
+                }
+                .font(.small)
+                .foregroundStyle(Theme.secondary)
+            } else {
+                SeverityLegend()
+            }
         }
         .padding(.horizontal, Theme.gutter)
         .padding(.top, 10)
         .padding(.bottom, 16)
     }
 
-    @ViewBuilder
     private var footer: some View {
         HStack(spacing: 12) {
             if model.mode == .unused { removalFooter } else { securityFooter }
@@ -151,7 +189,7 @@ struct ContentView: View {
                     .disabled(model.isRemoving)
             }
         } else {
-            Text("Pick tiles or rows to remove")
+            Text("Click an app on the timeline or in the list to select it. Whatever you remove can be put back with Undo.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
         }
@@ -180,53 +218,12 @@ struct ContentView: View {
     }
 }
 
-private struct FilterControl: View {
-    @Binding var selection: IdleFilter
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Text("Unused for")
-                .font(.geist(13))
-                .foregroundStyle(Theme.secondary)
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
-            ForEach(IdleFilter.allCases) { option in
-                Segment(title: option.label, isSelected: selection == option) { selection = option }
-            }
-        }
-        .padding(4)
-        .background(Theme.hover, in: .capsule)
-        .animation(.snappy(duration: 0.2), value: selection)
-    }
-}
-
-/// Reads the map's colour: the same scale the tiles and the list's dots use.
-private struct HeatLegend: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Used lately")
-            LinearGradient(
-                stops: Theme.heatStops.map { .init(color: Color(hex: $0.hex), location: $0.position) },
-                startPoint: .leading, endPoint: .trailing
-            )
-            .frame(width: 120, height: 6)
-            .clipShape(.capsule)
-            Text("Idle for years")
-        }
-        .font(.small)
-        .foregroundStyle(Theme.secondary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Colour shows how long an app has been idle, from used lately to idle for years")
-    }
-}
-
 private struct SeverityLegend: View {
     var body: some View {
         HStack(spacing: 12) {
             ForEach([Severity.critical, .high, .medium, .low], id: \.self) { severity in
                 key(severity.label, severity.color)
             }
-            key("Clear", Theme.allClear)
         }
         .font(.small)
         .foregroundStyle(Theme.secondary)

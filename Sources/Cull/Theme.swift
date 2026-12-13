@@ -37,26 +37,33 @@ enum Theme {
     ]
 
     static func heat(idleDays: Int) -> Color {
+        let (red, green, blue) = heatComponents(idleDays: idleDays)
+        return Color(.sRGB, red: red, green: green, blue: blue)
+    }
+
+    static func heatComponents(idleDays: Int) -> (red: Double, green: Double, blue: Double) {
         let position = min(1, log(1 + Double(max(0, idleDays))) / log(1096))
-        let upper = heatStops.firstIndex { $0.position >= position } ?? heatStops.count - 1
-        guard upper > 0 else { return Color(hex: heatStops[0].hex) }
+        let upper = max(1, heatStops.firstIndex { $0.position >= position } ?? heatStops.count - 1)
         let (from, to) = (heatStops[upper - 1], heatStops[upper])
         let mix = (position - from.position) / (to.position - from.position)
         func channel(_ shift: Int) -> Double {
             let a = Double(from.hex >> shift & 0xFF), b = Double(to.hex >> shift & 0xFF)
             return (a + (b - a) * mix) / 255
         }
-        return Color(.sRGB, red: channel(16), green: channel(8), blue: channel(0))
+        return (channel(16), channel(8), channel(0))
     }
 
     /// Makes the fonts in the app bundle available to this process. Call once at launch.
     static func registerFonts() {
-        let fonts = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? []
-        CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
+        _ = hasGeist
     }
 
     /// False when running outside the app bundle (`swift run`), where the system font stands in.
-    static let hasGeist = NSFontManager.shared.availableFontFamilies.contains("Geist")
+    /// Asking the font manager for every family on the Mac instead costs a third of a second.
+    static let hasGeist: Bool = {
+        let fonts = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? []
+        return !fonts.isEmpty && fonts.allSatisfy { CTFontManagerRegisterFontsForURL($0 as CFURL, .process, nil) }
+    }()
 }
 
 extension Color {
@@ -126,35 +133,103 @@ extension View {
     }
 }
 
-/// One choice in a capsule of choices; the chosen one glows.
-struct Segment: View {
+/// Cull's mark at small sizes: an ember app tile shedding dust. The app icon is the same picture,
+/// drawn by `scripts/make-icon.swift`.
+struct BrandMark: View {
+    var size: CGFloat = 11
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.27)
+            .fill(Theme.ember)
+            .frame(width: size, height: size)
+            .overlay(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    speck(0.32, x: 1.14, y: -0.2)
+                    speck(0.24, x: 1.52, y: 0.16).opacity(0.75)
+                    speck(0.16, x: 1.9, y: -0.08).opacity(0.5)
+                }
+            }
+            .padding(.trailing, size * 1.06)
+            .accessibilityHidden(true)
+    }
+
+    private func speck(_ scale: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: size * scale * 0.25)
+            .fill(Theme.emberSolid)
+            .frame(width: size * scale, height: size * scale)
+            .offset(x: size * x, y: size * y)
+    }
+}
+
+/// One of Cull's two views, as a word with a line under the one you are in.
+struct ModeTab: View {
     let title: String
-    let isSelected: Bool
+    var state: String?
     /// A count worth noticing, shown beside the title when above zero.
     var badge = 0
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                HStack(spacing: 7) {
+                    Text(title)
+                        .font(.geist(14, isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Theme.text : Theme.secondary)
+                    if badge > 0 {
+                        Text("\(badge)")
+                            .font(.geist(11, .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Color(hex: 0xD62F52), in: .capsule)
+                    } else if let state {
+                        Text(state).font(.geist(12)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                Capsule().fill(isSelected ? AnyShapeStyle(Theme.ember) : AnyShapeStyle(.clear)).frame(height: 2)
+            }
+            .fixedSize()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A feature by name, with where it stands: lit when it is on or has something for you.
+struct FeatureChip: View {
+    let symbol: String
+    let title: String
+    let state: String
+    let isLit: Bool
+    /// Leaves the state to the symbol's colour and the tooltip, where the top bar is short of room.
+    var isCompact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(title).font(.geist(13, isSelected ? .semibold : .regular))
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.geist(11, .semibold))
-                        .foregroundStyle(isSelected ? Theme.ink : .white)
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(isSelected ? Theme.ink.opacity(0.16) : Color(hex: 0xD62F52), in: .capsule)
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isLit ? Theme.emberSolid : Theme.secondary)
+                Text(title).font(.geist(13, .medium))
+                if !isCompact {
+                    Text(state)
+                        .font(.geist(13))
+                        .foregroundStyle(isLit ? Theme.emberSolid : Theme.secondary)
                 }
             }
-            .foregroundStyle(isSelected ? Theme.ink : Theme.text)
+            .lineLimit(1)
             .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(isSelected ? AnyShapeStyle(Theme.ember) : AnyShapeStyle(.clear), in: .capsule)
+            .frame(height: 32)
+            .background(Theme.hover, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help("\(title): \(state)")
+        .accessibilityLabel("\(title), \(state)")
     }
 }
 
@@ -241,7 +316,7 @@ struct AppIcon: View {
     let size: CGFloat
 
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+        Icons.image(for: url, points: size)
             .resizable()
             .frame(width: size, height: size)
             .accessibilityHidden(true)

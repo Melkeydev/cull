@@ -75,6 +75,12 @@ extension AppModel {
         )
     }
 
+    var securityState: String? {
+        if let done = securityProgress { return "checking \(done) of \(securityTotal)" }
+        if cache.checkedAt == nil { return "not checked" }
+        return vulnerable.isEmpty ? "all clear" : nil
+    }
+
     /// What the first check asks permission for.
     var consentText: String {
         let lookups = checkable.reduce(0) { $0 + KnownProducts.products(for: $1).count }
@@ -100,12 +106,16 @@ extension AppModel {
         securityTotal = targets.count
         securityProgress = 0
         securityFailed = []
+        log(.security, "Check started. Product names sent to nvd.nist.gov for \(targets.map(\.name).joined(separator: ", "))")
         securityTask = Task {
             let report = await SecurityScanner().scan(targets) { partial in
                 await self.record(partial, for: targets)
             }
             record(report, for: targets)
             securityProgress = nil
+            let found = targets.filter { report.advisories[$0.url] != nil }.map(\.name)
+            log(.security, "Check \(Task.isCancelled ? "stopped" : "finished"): \(report.checked.count) of \(targets.count) looked up, "
+                + "\(report.failed.count) failed, known vulnerabilities in \(found.isEmpty ? "none" : found.joined(separator: ", "))")
             if !report.checked.isEmpty { cache.checkedAt = .now }
             cache.save(keeping: apps)
         }

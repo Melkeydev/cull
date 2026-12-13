@@ -23,6 +23,14 @@ enum Main {
                 exit(0)
             }
             dispatchMain()
+        case "--selftest":
+            Task {
+                exit(await SelfTest.run() ? 0 : 1)
+            }
+            dispatchMain()
+        case "--bench":
+            Theme.registerFonts()
+            Bench.run()
         case "--snapshot":
             Theme.registerFonts()
             Snapshot.run(into: URL(filePath: arguments.dropFirst().first ?? "."))
@@ -36,7 +44,7 @@ enum Main {
     static func printInventory() {
         for app in AppScanner().scan().sorted(by: { $0.idleSince < $1.idleSince }) {
             let size = app.size.fileSize
-            let flags = [app.isAppStore ? "App Store" : nil, app.needsAdmin ? "needs password" : nil]
+            let flags = [app.place.map { "in \($0)" }, app.isAppStore ? "App Store" : nil, app.needsAdmin ? "needs password" : nil]
                 .compactMap { $0 }.joined(separator: ", ")
             print("\(pad(app.name, 28)) \(pad(app.lastUsedText(), 14)) \(pad(app.basisText, 26)) \(pad(size, 10)) \(flags)")
         }
@@ -138,6 +146,23 @@ extension AppInfo {
             installed.map { "Never opened, here since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
                 ?? "Never opened"
         }
+    }
+
+    /// The evidence as the list's second line, where the "last used" column already says "Never".
+    var evidenceText: String {
+        let prefix = place.map { "\($0) · " } ?? ""
+        guard usage == .never, let installed else { return prefix + basisText }
+        return prefix + "Here since \(installed.formatted(.dateTime.month(.abbreviated).year()))"
+    }
+
+    /// Where the app is kept, when that is not one of the Applications folders: the folder's
+    /// name, or the disk's for an app on another disk.
+    var place: String? {
+        let path = url.path
+        if AppScanner.defaultRoots.contains(where: { path.hasPrefix($0.path + "/") }) { return nil }
+        let parts = path.split(separator: "/")
+        if parts.first == "Volumes", parts.count > 2 { return String(parts[1]) }
+        return url.deletingLastPathComponent().lastPathComponent
     }
 
     var basisExplanation: String {

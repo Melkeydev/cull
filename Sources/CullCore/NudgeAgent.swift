@@ -3,7 +3,7 @@ import Foundation
 /// The opt-in monthly reminder: a launchd job that runs `Cull --nudge`, which posts one
 /// notification if apps have gone unused. Nothing runs in the background between those moments.
 public enum NudgeAgent {
-    public static let label = "dev.cull.Cull.nudge"
+    public static let label = "dev.melkey.Cull.nudge"
     public static let plistURL = URL.libraryDirectory.appending(path: "LaunchAgents/\(label).plist")
 
     /// A job that runs `<executable> --nudge` at 10:00 on the first of each month. launchd runs it

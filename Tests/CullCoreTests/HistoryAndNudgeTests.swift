@@ -81,7 +81,7 @@ import Testing
     @Test func jobRunsTheGivenExecutableMonthly() throws {
         let data = try NudgeAgent.plist(executable: "/Applications/Cull.app/Contents/MacOS/Cull")
         let job = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(job["Label"] as? String == "dev.cull.Cull.nudge")
+        #expect(job["Label"] as? String == "dev.melkey.Cull.nudge")
         #expect(job["ProgramArguments"] as? [String] == ["/Applications/Cull.app/Contents/MacOS/Cull", "--nudge"])
         #expect(job["StartCalendarInterval"] as? [String: Int] == ["Day": 1, "Hour": 10, "Minute": 0])
     }

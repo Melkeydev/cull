@@ -1,0 +1,14 @@
+name: Benchmark
+
+# Run by hand from the Actions tab: times Cull and Mole on a Mac that is nobody's.
+on: workflow_dispatch
+
+jobs:
+  bench:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers && sysctl -n machdep.cpu.brand_string
+      - run: brew install mole
+      - run: ./scripts/bundle.sh
+      - run: ./scripts/bench.sh

@@ -72,18 +72,39 @@ public enum RunningProcesses {
 }
 
 public enum DiskSize {
-    /// Allocated bytes of a file or of everything under a directory.
+    /// Allocated bytes of a file or of everything under a directory. Walks with `fts`, which
+    /// reads sizes straight from the file system without building a URL for every file.
     public static func of(_ url: URL) -> Int64 {
-        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]
-        func allocated(_ url: URL) -> Int64 {
-            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return 0 }
-            return Int64(values.totalFileAllocatedSize ?? 0)
+        let path = strdup(url.path)
+        defer { free(path) }
+        var roots = [path, nil]
+        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return 0 }
+        defer { fts_close(tree) }
+        var total: Int64 = 0
+        while let entry = fts_read(tree) {
+            if Int32(entry.pointee.fts_info) == FTS_F, let status = entry.pointee.fts_statp {
+                total += Int64(status.pointee.st_blocks) * 512
+            }
         }
-        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else {
-            return allocated(url)
-        }
-        var total = allocated(url)
-        for case let file as URL in walker { total += allocated(file) }
         return total
+    }
+
+    /// The size of each item, worked out side by side.
+    public static func of(_ urls: [URL]) -> [Int64] {
+        urls.concurrentMap { of($0) }
+    }
+}
+
+extension Array where Element: Sendable {
+    /// `map` spread across the processor's cores. The order is kept.
+    func concurrentMap<T: Sendable>(_ transform: @Sendable (Element) -> T) -> [T] {
+        guard count > 1 else { return map(transform) }
+        return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
+            nonisolated(unsafe) let slots = buffer.baseAddress!
+            DispatchQueue.concurrentPerform(iterations: count) { index in
+                (slots + index).initialize(to: transform(self[index]))
+            }
+            initialized = count
+        }
     }
 }

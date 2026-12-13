@@ -1,44 +1,53 @@
 import Foundation
 
 public struct AppScanner: Sendable {
-    public static let defaultRoots = [URL.applicationDirectory, URL.homeDirectory.appending(path: "Applications")]
+    /// The folders macOS itself keeps apps in: the one shared by every user, and this user's own.
+    public static let defaultRoots = FileManager.default.urls(
+        for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
 
-    /// Folders that hold user-removable apps. Apps may sit one folder deep (`/Applications/TeX/…`).
+    /// Folders searched all the way down, whether or not Spotlight has indexed them.
     public var roots: [URL]
+    /// Also ask Spotlight for apps kept anywhere else: Downloads, another disk, a folder of your own.
+    public var searchesEverywhere: Bool
     public var userLibrary: URL
     /// Optional recent use per lowercased bundle identifier, from `UsageHistory`.
     public var history: [String: RecentUse] = [:]
 
-    public init(roots: [URL] = AppScanner.defaultRoots, userLibrary: URL = .libraryDirectory) {
+    /// Finds apps wherever they are on this Mac.
+    public init(userLibrary: URL = .libraryDirectory) {
+        self.init(roots: AppScanner.defaultRoots, userLibrary: userLibrary)
+        searchesEverywhere = true
+    }
+
+    /// Looks only in the folders given.
+    public init(roots: [URL], userLibrary: URL = .libraryDirectory) {
         self.roots = roots
         self.userLibrary = userLibrary
+        searchesEverywhere = false
     }
 
     public func scan(now: Date = .now) -> [AppInfo] {
         let running = RunningProcesses.bundlePaths()
-        return roots.flatMap { bundles(in: $0, depth: 1) }.map { inspect($0, running: running, now: now) }
+        let found = AppFinder(roots: roots, searchesEverywhere: searchesEverywhere).find()
+        // Each app is looked at on its own, so they are looked at side by side.
+        return found.concurrentMap { inspect($0, running: running, now: now) }.compactMap { $0 }
     }
 
-    func bundles(in directory: URL, depth: Int) -> [URL] {
-        let keys: Set<URLResourceKey> = [.isSymbolicLinkKey, .isDirectoryKey]
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? []
-        return entries.flatMap { entry -> [URL] in
-            guard let values = try? entry.resourceValues(forKeys: keys),
-                  // Symlinked apps (Safari) live on the sealed system volume and cannot be removed.
-                  values.isSymbolicLink != true, values.isDirectory == true
-            else { return [] }
-            if entry.pathExtension == "app" { return [entry] }
-            return depth > 0 ? bundles(in: entry, depth: depth - 1) : []
-        }
-    }
-
-    func inspect(_ url: URL, running: Set<String>, now: Date) -> AppInfo {
+    /// Everything known about one app, or nil when it turns out not to be an app in its own right.
+    func inspect(_ found: AppFinder.Found, running: Set<String>, now: Date) -> AppInfo? {
+        let url = found.url
         let info = Bundle(url: url)?.infoDictionary
+        // A program that never shows itself (an updater, a crash reporter) belongs to the app it
+        // was filed beside, unless it was put straight into an Applications folder.
+        if !found.isTopLevel, Self.isSet(info?["LSBackgroundOnly"]) { return nil }
         let name = url.deletingPathExtension().lastPathComponent
         let bundleID = info?["CFBundleIdentifier"] as? String
         let spotlight = SpotlightFacts(for: url)
         let recent = bundleID.flatMap { history[$0.lowercased()] }
+        let opened = [spotlight.lastUsed, recent?.lastUsed].compactMap { $0 }.max()
+        // Outside the Applications folders an app counts once it has been opened. Until then it
+        // is a download or something a developer built, not an app that was installed.
+        if !found.isInstalled, opened == nil { return nil }
         let dates = try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
         // A macOS upgrade resets every app's "date added", so the bundle's own modification date
         // (when it was installed or last updated) wins when it is older.
@@ -53,7 +62,7 @@ public struct AppScanner: Sendable {
             size: spotlight.size ?? DiskSize.of(url),
             usage: .resolve(
                 isRunning: running.contains(url.path),
-                opened: [spotlight.lastUsed, recent?.lastUsed].compactMap { $0 }.max(),
+                opened: opened,
                 activity: Activity.newestWrite(bundleID: bundleID, name: name, library: userLibrary),
                 now: now),
             installed: installed,
@@ -63,5 +72,10 @@ public struct AppScanner: Sendable {
             needsAdmin: (try? FileManager.default.attributesOfItem(atPath: url.path)[.ownerAccountID] as? NSNumber)
                 .map { $0.uint32Value != getuid() } ?? false,
             recentUse: recent?.seconds)
+    }
+
+    /// A yes in an Info.plist, which may be written as a boolean, a number or a word.
+    private static func isSet(_ value: Any?) -> Bool {
+        (value as? NSNumber)?.boolValue ?? ["1", "yes", "true"].contains((value as? String)?.lowercased() ?? "")
     }
 }

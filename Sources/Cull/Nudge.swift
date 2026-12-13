@@ -56,7 +56,7 @@ enum Nudge {
         }
         let apps = scanner.scan().filter { $0.url != Bundle.main.bundleURL }
         guard let message = NudgeAgent.message(for: apps, idleDays: idleDays, idleLabel: idleLabel) else {
-            print("No app has been unused for \(idleLabel). Nothing to say.")
+            say("No app has been unused for \(idleLabel). Nothing to say.")
             return
         }
         print(message.title, message.body, separator: "\n")
@@ -64,13 +64,20 @@ enum Nudge {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .authorized else {
-            print("Notifications are not allowed for Cull, so none was posted.")
+            say("Notifications are not allowed for Cull, so none was posted.")
             return
         }
+        if Preference.keepsLog { ActivityLog().record(.reminder, "Notification posted: \(message.title) \(message.body)") }
         let content = UNMutableNotificationContent()
         content.title = message.title
         content.body = message.body
         try? await center.add(UNNotificationRequest(identifier: NudgeAgent.label, content: content, trigger: nil))
+    }
+
+    /// Why the reminder stayed quiet, to whoever ran it by hand and to the log.
+    private static func say(_ reason: String) {
+        print(reason)
+        if Preference.keepsLog { ActivityLog().record(.reminder, reason) }
     }
 
     @discardableResult
