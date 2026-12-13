@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Cull and zips it for a release as build/Cull-<version>.zip.
+# Builds Cull for both kinds of Mac and zips it for a release as build/Cull.zip, with its checksum.
 #
 #   CULL_SIGN_IDENTITY   a "Developer ID Application: ..." identity. Without it the build is
 #                        ad-hoc signed and macOS will block it on other Macs.
@@ -8,9 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-./scripts/bundle.sh
+CULL_BUILD_FLAGS=${CULL_BUILD_FLAGS:---arch arm64 --arch x86_64} ./scripts/bundle.sh
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/Cull.app/Contents/Info.plist)
-zip="build/Cull-$version.zip"
+zip="build/Cull.zip"
 rm -f "$zip"
 ditto -c -k --keepParent build/Cull.app "$zip"
 
@@ -21,4 +21,6 @@ if [ -n "${CULL_NOTARY_PROFILE:-}" ]; then
     rm -f "$zip"
     ditto -c -k --keepParent build/Cull.app "$zip"
 fi
-echo "Wrote $zip ($(du -h "$zip" | cut -f1 | tr -d ' '))"
+# The checksum the installer checks the download against.
+(cd build && shasum -a 256 Cull.zip > Cull.zip.sha256)
+echo "Wrote $zip, version $version, $(du -h "$zip" | cut -f1 | tr -d ' '), for $(lipo -archs build/Cull.app/Contents/MacOS/Cull)"

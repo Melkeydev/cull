@@ -1,0 +1,42 @@
+name: Install
+
+# Run by hand after a release: installs Cull on fresh Macs the two ways the README gives, and
+# checks the installed copy works. Nothing here builds from source, so a pass means the published
+# download runs on that kind of Mac.
+on: workflow_dispatch
+
+jobs:
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: sw_vers && uname -m
+      - name: Install with the one-line installer
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | CULL_NO_OPEN=1 bash | tee install.log
+          ! grep -q "Building from source" install.log
+      - name: The installed copy lists apps
+        run: /Applications/Cull.app/Contents/MacOS/Cull --list
+      - name: The installed copy removes and restores a throwaway app
+        run: /Applications/Cull.app/Contents/MacOS/Cull --selftest
+
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: sw_vers && uname -m
+      - name: Install with Homebrew
+        run: |
+          brew tap melkeydev/cull https://github.com/Melkeydev/cull
+          brew install cull
+      - run: cull --list
+      - run: cull --selftest
+      - run: brew test cull
