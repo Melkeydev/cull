@@ -31,9 +31,10 @@ for it exists.
       re-signed, no process existed six seconds later, a second `open` worked, and macOS wrote no
       crash report. That points at macOS registering the fresh copy rather than at Cull, but it has
       not been reproduced on purpose.
-- [ ] **A second Mac.** Everything so far is one Apple silicon Mac on macOS 27. The package says
-      macOS 14; nobody has run it there, or on an Intel Mac. The Tests workflow will be the first
-      run anywhere else.
+- [ ] **A second Mac.** Half done. The tests, the build and the self-test pass on GitHub's
+      macOS 26 runner (Apple silicon, virtual), as well as on the author's macOS 27 Mac. The
+      package says macOS 14; nobody has run it there, or on an Intel Mac, and nobody has looked at
+      the window anywhere but the author's Mac.
 - [x] **A bundle identifier you own.** Now `dev.melkey.Cull`. Your settings were copied across.
 - [x] **Check the name.** Nothing established uses it for this, but it is not untouched.
       Homebrew has no formula or cask called `cull`. GitHub has two small projects: `polidisio/CullApp`,
@@ -55,12 +56,14 @@ for it exists.
 
 ## Worth having on day one
 
-- [ ] **Tests on every push.** `.github/workflows/test.yml` runs the tests, builds the app and runs
-      the self-test on a macOS runner. Written, never run.
-- [ ] **A benchmark on a Mac that is nobody's.** `.github/workflows/bench.yml`, started by hand
-      from the Actions tab, installs Mole and runs `scripts/bench.sh`. Written, never run.
-- [ ] **A cold-start figure.** Run `sudo purge && ./scripts/bench.sh` in Terminal and put the
-      "First scan" line in the README beside the warm one.
+- [x] **Tests on every push.** `.github/workflows/test.yml` runs the tests, builds the app and runs
+      the self-test on a macOS runner. The first run passed.
+- [x] **A benchmark on a Mac that is nobody's.** `.github/workflows/bench.yml`, started by hand
+      from the Actions tab, installs Mole and runs `scripts/bench.sh`. First run: Cull's first scan
+      141 ms, repeated 15 ms; Mole 12.0 s, 5.4 s, 4.5 s. The figures are in the README.
+- [ ] **A cold-start figure on a real Mac.** Run `sudo purge && ./scripts/bench.sh` in Terminal and
+      put the "First scan" line in the README. The runner's 141 ms is a first scan on a fresh
+      machine, but a virtual one with 22 apps.
 - [ ] **Screenshots in the README.** Drawn, but held back from the public repository: they come
       from the author's Mac and show the apps installed on it. They sit on the local branch
       `timeline`, with the README lines that show them.

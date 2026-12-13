@@ -161,6 +161,10 @@ Mac was busier gave 230 ms for Cull and 20 s for Mole. Mole lists 54 apps and Cu
 plus three in Downloads that Mole's fixed folder list does not reach. Cull is 3.5 MB on disk and Mole 12 MB; Cull
 holds 65 MB of memory with its window open.
 
+On a Mac that is nobody's, GitHub's macOS 26 runner (a virtual Apple M1 with 22 apps, 13 December
+2026, the Benchmark workflow in this repository): Cull's first scan on the freshly started machine
+took 141 ms and repeated scans 15 ms. Mole's three listings took 12.0 s, 5.4 s and 4.5 s.
+
 ## Known limits
 
 - Data nested under a vendor folder (`Application Support/Google/Chrome`) is not found.

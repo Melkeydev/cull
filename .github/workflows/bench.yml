@@ -7,7 +7,7 @@ jobs:
   bench:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sw_vers && sysctl -n machdep.cpu.brand_string
       - run: brew install mole
       - run: ./scripts/bundle.sh
