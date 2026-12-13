@@ -1,6 +1,6 @@
 name: Benchmark
 
-# Run by hand from the Actions tab: times Cull and Mole on a Mac that is nobody's.
+# Run by hand from the Actions tab: times Cull and other app removers on a Mac that is nobody's.
 on: workflow_dispatch
 
 jobs:
@@ -9,6 +9,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: sw_vers && sysctl -n machdep.cpu.brand_string
-      - run: brew install mole
+      - name: Install the others
+        run: |
+          brew install mole
+          brew install --cask pearcleaner puremac appcleaner
       - run: ./scripts/bundle.sh
-      - run: ./scripts/bench.sh
+      - name: Cull's own figures, with Mole's listing
+        run: ./scripts/bench.sh
+      - name: Cull beside the others
+        run: ./scripts/compare.sh
