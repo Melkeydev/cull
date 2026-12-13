@@ -42,14 +42,16 @@ echo "  Pearcleaner, PureMac and AppCleaner have no command for this."
 echo
 echo "Finding the files that would go with one app ($target)"
 if [ -d "$target_path" ]; then
-    echo "  Cull          --plan           $(times "$cull" --plan "$target")   $(($(lines) - 1)) leftover items"
+    # Each tool's answer is printed under its time, so the times can be read beside what was found.
+    echo "  Cull          --plan           $(times "$cull" --plan "$target")"
+    sed 's/^/      /' /tmp/compare.out
     if [ -x "$pear" ]; then
-        echo "  Pearcleaner   list             $(times "$pear" list "$target_path")   $(grep -c '^/' /tmp/compare.out) paths"
-        [ -s /tmp/compare.err ] && head -3 /tmp/compare.err | sed 's/^/      /'
+        echo "  Pearcleaner   list             $(times "$pear" list "$target_path")"
+        grep '^/' /tmp/compare.out | sort | sed 's/^/      /'
     fi
     if command -v mo > /dev/null; then
         echo "  Mole          --dry-run        $(times mo uninstall --dry-run "$target")"
-        tail -4 /tmp/compare.out | cut -c1-160 | sed 's/^/      /'
+        grep -E '/|~' /tmp/compare.out | cut -c1-160 | sed 's/^ */      /'
     fi
 else
     echo "  $target is not installed here."
