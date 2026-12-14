@@ -7,6 +7,59 @@ import Foundation
 /// what it made. If the plan holds anything it did not make, it stops before removing.
 @MainActor
 enum SelfTest {
+    /// `Cull --selftest-finder`: proves this copy of Cull may ask Finder to move things, which is
+    /// how apps that macOS protects get removed. It hands Finder one throwaway app, checks that
+    /// it reached the Trash, and puts it back. macOS asks once whether Cull may control Finder,
+    /// so this one needs somebody at the screen and is not part of `--selftest`.
+    static func runFinder() async -> Bool {
+        let tag = UUID().uuidString.prefix(8).lowercased()
+        let folder = URL.homeDirectory.appending(path: "Applications")
+        let madeFolder = !FileManager.default.fileExists(atPath: folder.path)
+        let app = folder.appending(path: "Cull Finder Test \(tag).app")
+        let file = app.appending(path: "Contents/note.txt")
+        let text = Data("made by Cull's Finder self-test \(tag)".utf8)
+        var passed = true
+        var disposable = [app]
+        func check(_ what: String, _ isTrue: Bool) {
+            print(isTrue ? "  ok    \(what)" : "  FAIL  \(what)")
+            if !isTrue { passed = false }
+        }
+        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+        defer {
+            // Only ever what was made here: every one of these paths carries this run's tag.
+            for url in disposable where url.path.contains(tag) { try? FileManager.default.removeItem(at: url) }
+            if madeFolder { try? FileManager.default.removeItem(at: folder) }
+        }
+
+        print("Making a throwaway app, \(app.lastPathComponent)")
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file)
+        } catch {
+            check("made the throwaway app (\(error.localizedDescription))", false)
+            return false
+        }
+
+        print("Ask Finder to move it to the Trash (macOS may ask whether Cull may control Finder)")
+        let trasher = SystemTrasher()
+        let outcome = await trasher.trashThroughFinder([app])
+        check("Finder took it\(outcome.failed[app].map { " (\($0))" } ?? "")", outcome.failed.isEmpty && !exists(app))
+        guard let trashed = outcome.locations[app] else {
+            check("Finder said where it went", false)
+            return false
+        }
+        disposable.append(trashed)
+        check("it is in the Trash", exists(trashed) && trashed.path.contains("/.Trash"))
+
+        print("Put it back")
+        let failures = await trasher.putBack([Receipt.Item(original: app, trashed: trashed)])
+        check("it is back where it was\(failures[app].map { " (\($0))" } ?? "")", failures.isEmpty && exists(app))
+        check("it holds what it held", (try? Data(contentsOf: file)) == text)
+        check("nothing is left in the Trash", !exists(trashed))
+        print(passed ? "Passed. The throwaway app has been deleted." : "Failed. The throwaway app has been deleted.")
+        return passed
+    }
+
     static func run() async -> Bool {
         let tag = UUID().uuidString.prefix(8).lowercased()
         let name = "Cull Self Test \(tag)"

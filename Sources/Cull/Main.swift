@@ -28,6 +28,11 @@ enum Main {
                 exit(await SelfTest.run() ? 0 : 1)
             }
             dispatchMain()
+        case "--selftest-finder":
+            Task {
+                exit(await SelfTest.runFinder() ? 0 : 1)
+            }
+            dispatchMain()
         case "--bench":
             Theme.registerFonts()
             Bench.run()

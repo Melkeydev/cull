@@ -20,13 +20,22 @@ public struct SystemTrasher: Trasher {
         guard !reasons.isEmpty else { return outcome }
 
         // macOS blocks apps from moving most other apps; Finder is allowed to.
-        let forFinder = urls.filter { reasons[$0] != nil }
-        let finder = await Self.runFinder(Self.trashScript, forFinder.map(\.path))
+        let finder = await trashThroughFinder(urls.filter { reasons[$0] != nil }, reasons: reasons)
+        outcome.locations.merge(finder.locations) { $1 }
+        outcome.failed = finder.failed
+        return outcome
+    }
+
+    /// Asks Finder to move these to the Trash. `trash` does this for whatever it may not move
+    /// itself; the Finder self-test calls it directly, to prove this copy of Cull may ask.
+    public func trashThroughFinder(_ urls: [URL], reasons: [URL: String] = [:]) async -> TrashOutcome {
+        var outcome = TrashOutcome()
+        let finder = await Self.runFinder(Self.trashScript, urls.map(\.path))
         let landed = finder.output.split(separator: "\n").map { URL(filePath: String($0)) }
-        for (index, url) in forFinder.enumerated() {
+        for (index, url) in urls.enumerated() {
             if Self.exists(url) {
-                outcome.failed[url] = finder.error ?? reasons[url]
-            } else if landed.count == forFinder.count {
+                outcome.failed[url] = finder.error ?? reasons[url] ?? "Finder could not move it."
+            } else if landed.count == urls.count {
                 outcome.locations[url] = landed[index]
             }
         }
@@ -134,6 +143,8 @@ public struct SystemTrasher: Trasher {
         if osascriptError.contains("-128") {
             return "Cancelled at the Finder password prompt."
         }
-        return "Finder could not move it."
+        // Whatever Finder said, so an unexpected refusal can be told apart from the two above.
+        let said = osascriptError.split(separator: "\n").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        return said.isEmpty ? "Finder could not move it." : "Finder could not move it: \(said)"
     }
 }

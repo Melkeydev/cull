@@ -17,21 +17,21 @@ brew install cull
 ## How to check what you downloaded
 
 Each release is built by this repository's release workflow on GitHub's machines and published
-with a SHA-256 checksum and a signed build attestation. The installer checks the checksum always,
-and the attestation when the GitHub CLI is installed and signed in. To check by hand:
+with a SHA-256 checksum and a signed build attestation. The installer checks the checksum and the
+Developer ID signature always, and the attestation when the GitHub CLI is installed and signed in. To check by hand:
 
 ```sh
 gh attestation verify Cull.zip --repo Melkeydev/cull
 ```
 
-## Before you download the zip by hand
+## Signed by Apple's rules
 
-This build is not yet signed with an Apple Developer ID or notarised. Installed by either command
-above it opens normally. Downloaded in a browser, macOS will refuse to open it until you allow it
-under System Settings › Privacy & Security, so prefer the commands.
+From 0.1.2, Cull is signed with an Apple Developer ID (Melkey, LLC, team 67H83UNKK2) and notarised
+by Apple, so you can also download `Cull.zip` below, unzip it and double-click. The installer
+refuses a download that is not signed by that team.
 
-Because of the same missing signature, macOS forgets permissions you gave Cull (Full Disk Access
-for Screen Time history, control of Finder) each time Cull is updated.
+Permissions you give Cull (Full Disk Access for Screen Time history, control of Finder) now stay
+across updates. Coming from 0.1.1 or older, macOS asks for them once more.
 
 ## What has and has not been checked
 

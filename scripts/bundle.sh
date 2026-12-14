@@ -20,7 +20,8 @@ mkdir -p "$app/Contents/Resources"
 cp -R Support/Fonts "$app/Contents/Resources/Fonts"
 cp Support/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 if [ -n "${CULL_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$CULL_SIGN_IDENTITY" "$app"
+    codesign --force --options runtime --timestamp --entitlements Support/Cull.entitlements \
+        --sign "$CULL_SIGN_IDENTITY" "$app"
 else
     codesign --force --sign - "$app"
 fi
