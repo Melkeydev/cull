@@ -43,7 +43,14 @@ This downloads the latest release, verifies it, puts `Cull.app` in `/Application
 - If the GitHub CLI is installed and signed in, it is also checked against the release's signed
   build attestation, which proves the file was built from this repository by its release
   workflow. Set `CULL_REQUIRE_ATTESTATION=1` to refuse to install without that check.
+- The app must be signed with Cull's Apple Developer ID (Melkey, LLC), or it is not installed.
 - It only ever replaces a copy of Cull, and a download cut short does nothing.
+
+**Download**
+
+Get [Cull.zip](https://github.com/Melkeydev/cull/releases/latest/download/Cull.zip), unzip it and
+drag `Cull.app` to Applications. It is signed with an Apple Developer ID and notarised by Apple,
+so it opens with a double-click.
 
 **Homebrew**
 

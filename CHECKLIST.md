@@ -51,20 +51,23 @@ for it exists.
 - [x] **A one-line installer**, `install.sh`: downloads the release, checks the checksum, installs
       without sudo. Checked on three kinds of fresh Mac.
 - [x] **Homebrew**, from this repository as a tap (`Formula/cull.rb`). Checked on two fresh Macs.
-- [ ] **Sign with a Developer ID and notarise.** Needs the paid Apple Developer Program. It is
-      what makes these possible: a download people can double-click, a cask in Homebrew's own
-      list (`brew install --cask cull`, no tap or trust step), and permissions (Full Disk Access,
-      control of Finder) that survive an update instead of being asked for again each time.
-      `scripts/release.sh` takes `CULL_SIGN_IDENTITY` and `CULL_NOTARY_PROFILE`; that path has
-      never been run, and the signed build needs one removal through Finder to check the password
-      prompt still appears.
+- [x] **Signed with a Developer ID and notarised**, from 0.1.2 (13 December 2026). The release
+      workflow signs as Melkey, LLC (team 67H83UNKK2) with the certificate held in repository
+      secrets, has Apple notarise the zip and will not publish a tag unsigned. The published zip
+      was downloaded, marked as a browser download and accepted by macOS as "Notarized Developer
+      ID". The installer refuses a download not signed by that team. The certificate expires on
+      12 January 2028.
+  - [x] The signed app may still ask Finder to move things: `Cull --selftest-finder`, run from a
+        signed copy opened the way Finder opens it. It failed once on its first run, with an
+        error that was not captured, and passed three times after.
+  - [ ] One removal of an app that makes Finder ask for a password, with the signed build.
 - [ ] **Homebrew's own list** (`brew install --cask cull`, no tap). Not possible yet. Homebrew's
       rules, read on 12 December 2026 (docs.brew.sh, "Package Acceptance Policy" and "Acceptable
       Casks"), ask for three things Cull does not have:
   - [ ] The repository is at least 30 days old. It was created on 12 December 2026.
   - [ ] Notability: 75 stars, 30 forks or 30 watchers when someone else submits it; 225 stars,
         90 forks or 90 watchers when the author does.
-  - [ ] The app passes Gatekeeper, which means the Developer ID signature and notarisation above.
+  - [x] The app passes Gatekeeper, since 0.1.2.
 - [x] **The install path is as careful as Mole's.** Compared with Mole's `install.sh` and release
       workflow on 12 December 2026, and matched: refuses root, runs nothing from a download cut
       short, checksum on every download, a signed build attestation checked when the GitHub CLI is

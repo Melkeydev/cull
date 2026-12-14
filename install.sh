@@ -13,6 +13,8 @@
 #   2. When the GitHub CLI (gh) is installed and signed in, against the release's build
 #      attestation: a signed statement from GitHub that this exact file was built from this
 #      repository by its release workflow. If that check runs and fails, nothing is installed.
+#   3. Against Apple's code signature: the app must be signed with the Developer ID of Cull's
+#      developer (Melkey, LLC, team 67H83UNKK2). A build from source is signed only for this Mac.
 #
 #   CULL_REQUIRE_ATTESTATION=1   refuse to install unless the attestation was checked and passed
 #   CULL_FROM_SOURCE=1           build from source even when a release exists
@@ -26,6 +28,10 @@ set -euo pipefail
 slug="Melkeydev/cull"
 repo="https://github.com/$slug"
 identifier="dev.melkey.Cull"
+# A release is signed with this team's Apple Developer ID. The requirement below is Apple's own
+# wording for "a Developer ID Application certificate issued by Apple to this team".
+team="67H83UNKK2"
+signed_by="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\""
 work=""
 staging=""
 
@@ -80,6 +86,9 @@ download() {
     ditto -x -k "$work/Cull.zip" "$work/unpacked" || fail "the download could not be unpacked."
     [ "$(ls -A "$work/unpacked")" = "Cull.app" ] || fail "the download holds something other than Cull.app."
     built="$work/unpacked/Cull.app"
+    codesign --verify --deep --strict -R="$signed_by" "$built" 2> /dev/null \
+        || fail "the download is not signed by Cull's developer (Melkey, LLC, team $team)."
+    say "Verified: signed by Melkey, LLC with an Apple Developer ID"
 }
 
 build() {
