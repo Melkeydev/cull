@@ -101,6 +101,8 @@ final class AppModel {
     var ascending = true
     var plan: RemovalPlan?
     var outcome: String?
+    /// What a failed undo left in the Trash, so the message can offer to show it there.
+    private(set) var stranded: [URL] = []
     /// The app under the pointer, in the map or the list, so each can light up the other.
     var hovered: AppInfo.ID?
     /// The tour is covering the window: on the first launch, or when asked for again.
@@ -318,6 +320,7 @@ final class AppModel {
         }
         keep(report.receipts + receipts)
         if !report.failed.isEmpty {
+            stranded = []
             outcome = report.failed.sorted { $0.key.path < $1.key.path }
                 .map { "\($0.key.lastPathComponent): \($0.value)" }.joined(separator: "\n")
         }
@@ -335,8 +338,10 @@ final class AppModel {
     func restore(_ targets: [Receipt]) async {
         isRemoving = true
         var problems: [String] = []
+        var left: [URL] = []
         for receipt in targets {
             let failed = await Remover().restore(receipt)
+            left += receipt.items.filter { failed[$0.original] != nil }.map(\.trashed)
             problems += failed.sorted { $0.key.path < $1.key.path }.map { "\($0.key.lastPathComponent): \($0.value)" }
             let back = receipt.items.count - failed.count
             log(.restored, "\(receipt.appName), \(back) of \(receipt.items.count) \(receipt.items.count == 1 ? "item" : "items") back where \(back == 1 ? "it was" : "they were")")
@@ -345,7 +350,11 @@ final class AppModel {
         isRemoving = false
         lastRemoval = nil
         keep(receipts)
-        if !problems.isEmpty { outcome = problems.joined(separator: "\n") }
+        stranded = left.filter { FileManager.default.fileExists(atPath: $0.path) }
+        if !problems.isEmpty {
+            let wayOut = "Nothing is lost: it is still in the Trash. Show it there, then right-click it and choose Put Back. Finder asks for your password and moves it back."
+            outcome = problems.joined(separator: "\n") + (stranded.isEmpty ? "" : "\n\n" + wayOut)
+        }
         await scan()
     }
 

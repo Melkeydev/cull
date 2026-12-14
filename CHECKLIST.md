@@ -9,15 +9,22 @@ for it exists.
       nothing else depends on it.
 - [x] **Commit the work.** On `main`.
 - [x] **Put it on GitHub.** Public at github.com/Melkeydev/cull since 12 December 2026.
-- [ ] **Remove an app and put it back.**
+- [x] **Remove an app and put it back.** Two edge cases below are still open.
   - [x] Removal, with leftovers, on the real Trash: `Cull --selftest` makes a throwaway app with
         three Library files, removes it, and finds all four pieces in the Trash.
   - [x] Undo: the same run puts all four back and compares the files byte for byte.
   - [x] The activity log shows the removal, each piece with where it went, and the undo.
-  - [ ] Undo on a real app. GarageBand was removed today and has a receipt: click Undo in the top
-        bar, check it is back in Applications and opens.
-  - [ ] An app that needs the administrator password (anything from the App Store), including
-        cancelling the password prompt and seeing nothing half-removed. Needs you at the keyboard.
+  - [x] Undo on a real app, and an app that needs the administrator password. On 13 December
+        2026 the owner removed GarageBand (owned by the system) with the signed 0.1.2 three times
+        and undid it each time; Finder asked for the password both ways. The third time Cull was
+        quit and reopened between the removal and the undo.
+  - [ ] Cancelling the password prompt and seeing nothing half-removed.
+  - [ ] Undo after a restart of the Mac, and after an update to a newer Cull.
+  - [x] Known and handled: Cull cannot undo what a differently signed copy removed. The same day,
+        0.1.2 could not put back a GarageBand that the unsigned build had removed two days
+        before: Finder took the password, then macOS refused the read inside the Trash because
+        Cull has no Full Disk Access and had not put the item there itself. Finder's own Put Back
+        restored it. From 0.1.3 a failed undo says so and offers Show in Trash.
 - [ ] **Screen Time, end to end.** The switch is on and waiting for Full Disk Access. Grant it,
       reopen Cull, and check the times shown against Screen Time in System Settings.
 - [ ] **Reminder, end to end.** Turn it on, run the job once by hand
@@ -60,7 +67,8 @@ for it exists.
   - [x] The signed app may still ask Finder to move things: `Cull --selftest-finder`, run from a
         signed copy opened the way Finder opens it. It failed once on its first run, with an
         error that was not captured, and passed three times after.
-  - [ ] One removal of an app that makes Finder ask for a password, with the signed build.
+  - [x] One removal of an app that makes Finder ask for a password, with the signed build
+        (GarageBand, above).
 - [ ] **Homebrew's own list** (`brew install --cask cull`, no tap). Not possible yet. Homebrew's
       rules, read on 12 December 2026 (docs.brew.sh, "Package Acceptance Policy" and "Acceptable
       Casks"), ask for three things Cull does not have:

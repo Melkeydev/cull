@@ -39,6 +39,9 @@ struct ContentView: View {
             if let advisory = model.advisory(for: app) { AdvisorySheet(app: app, advisory: advisory) }
         }
         .alert("Not everything moved", isPresented: .init(get: { model.outcome != nil }, set: { if !$0 { model.outcome = nil } })) {
+            if !model.stranded.isEmpty {
+                Button("Show in Trash") { NSWorkspace.shared.activateFileViewerSelecting(model.stranded) }
+            }
             Button("OK") {}
         } message: {
             Text(model.outcome ?? "")

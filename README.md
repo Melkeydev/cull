@@ -9,7 +9,12 @@
   <a href="https://github.com/Melkeydev/cull/actions/workflows/test.yml"><img src="https://github.com/Melkeydev/cull/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or newer">
   <img src="https://img.shields.io/badge/licence-MIT-black" alt="MIT licence">
+  <img src="https://img.shields.io/badge/status-beta-d9822b" alt="Beta">
 </p>
+
+> **Beta.** Cull is new and has been used on few Macs so far. Everything it removes goes to the
+> Trash and can be put back, but expect rough edges. What has and has not been checked is in the
+> [checklist](CHECKLIST.md); please [report](https://github.com/Melkeydev/cull/issues) what you find.
 
 ![Cull's window: every app placed at the moment it was last used, one crumbling into dust under the pointer](docs/timeline.png)
 

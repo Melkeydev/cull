@@ -1,4 +1,13 @@
-An early build of Cull, for Apple silicon and Intel Macs on macOS 14 or newer.
+A beta build of Cull, for Apple silicon and Intel Macs on macOS 14 or newer.
+
+## New in 0.1.3
+
+When Undo cannot put something back, Cull now says what happened in plain words, tells you the
+item is still in the Trash, and offers **Show in Trash** so Finder's own Put Back can finish it.
+
+One case where this happens: something removed by an unsigned build (0.1.1 or older) cannot be put
+back by a signed one, because macOS only lets an app reach what it put in the Trash itself. Use
+Show in Trash for those.
 
 ## Install
 

@@ -143,6 +143,9 @@ public struct SystemTrasher: Trasher {
         if osascriptError.contains("-128") {
             return "Cancelled at the Finder password prompt."
         }
+        if osascriptError.contains("-5000") {
+            return "macOS wants your password for this, and Finder would not ask for it on Cull's behalf."
+        }
         // Whatever Finder said, so an unexpected refusal can be told apart from the two above.
         let said = osascriptError.split(separator: "\n").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
         return said.isEmpty ? "Finder could not move it." : "Finder could not move it: \(said)"
