@@ -43,7 +43,7 @@ struct ReviewSheet: View {
             Hairline()
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Frees \(plan.totalBytes.fileSize)")
+                    Text("\(plan.totalBytes.fileSize) will move to the Trash")
                         .font(.geist(16, .semibold))
                         .foregroundStyle(Theme.hero)
                     if plan.needsPassword {

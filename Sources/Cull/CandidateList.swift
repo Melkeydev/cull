@@ -48,10 +48,9 @@ struct CandidateList: View {
                     ForEach(model.visible) { app in
                         Row(
                             app: app, advisory: model.advisory(for: app),
-                            isSelected: model.selection.contains(app.id), isHovered: model.hovered == app.id
-                        ) {
-                            model.toggle(app)
-                        }
+                            isSelected: model.selection.contains(app.id), isHovered: model.hovered == app.id,
+                            toggle: { model.toggle(app) }, showDetails: { model.detail = app }
+                        )
                         .onHover { model.hovered = $0 ? app.id : nil }
                     }
                     if model.visible.isEmpty && !model.isScanning {
@@ -92,6 +91,10 @@ struct CandidateList: View {
         let isSelected: Bool
         let isHovered: Bool
         let toggle: () -> Void
+        let showDetails: () -> Void
+
+        private static let badgeColumn: CGFloat = 60
+        private static let inset: CGFloat = 14
 
         var body: some View {
             let isRunning = app.usage == .running
@@ -110,16 +113,13 @@ struct CandidateList: View {
                                 .fill(Theme.heat(idleDays: app.idleDays()))
                                 .strokeBorder(.white.opacity(0.25), lineWidth: 0.5)
                                 .frame(width: 8, height: 8)
-                            Text(app.evidenceText).foregroundStyle(Theme.secondary)
-                            if let advisory {
-                                Text(advisory.vulnerabilities.count == 1 ? "1 flaw" : "\(advisory.vulnerabilities.count) flaws")
-                                    .foregroundStyle(advisory.worst.color)
-                            }
+                            Text(app.evidenceText).foregroundStyle(Theme.secondary).minimumScaleFactor(0.9)
                         }
                         .font(.small)
                         .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, advisory == nil ? 0 : Self.badgeColumn)
                     Text(app.lastUsedText())
                         .font(.geist(13))
                         .lineLimit(1)
@@ -129,7 +129,7 @@ struct CandidateList: View {
                         .frame(width: CandidateList.sizeWidth, alignment: .trailing)
                 }
                 .foregroundStyle(isRunning ? Theme.secondary : Theme.text)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Self.inset)
                 .frame(height: 54)
                 .background(isHovered ? Theme.hover : .clear)
                 .contentShape(.rect)
@@ -139,6 +139,31 @@ struct CandidateList: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .contextMenu {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+            }
+            // Keep the warning separate from the button that selects an app for removal.
+            .overlay(alignment: .trailing) {
+                if let advisory {
+                    let count = advisory.vulnerabilities.count
+                    let title = count == 1 ? "1 security warning for \(app.name)" : "\(count) security warnings for \(app.name)"
+                    Button(action: showDetails) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "exclamationmark.shield.fill")
+                            Text(count > 99 ? "99+" : "\(count)")
+                        }
+                        .font(.geist(12, .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 24)
+                        .background(advisory.worst.color, in: .capsule)
+                        .frame(width: Self.badgeColumn)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                    .accessibilityHint("Shows security details")
+                    .help("Show details for \(title)")
+                    .padding(.trailing, Self.inset + CandidateList.sizeWidth + CandidateList.lastUsedWidth)
+                }
             }
         }
     }

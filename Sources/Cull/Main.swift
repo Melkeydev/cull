@@ -157,7 +157,7 @@ extension AppInfo {
     var evidenceText: String {
         let prefix = place.map { "\($0) · " } ?? ""
         guard usage == .never, let installed else { return prefix + basisText }
-        return prefix + "Here since \(installed.formatted(.dateTime.month(.abbreviated).year()))"
+        return prefix + "Since \(installed.formatted(.dateTime.month(.abbreviated).year()))"
     }
 
     /// Where the app is kept, when that is not one of the Applications folders: the folder's
