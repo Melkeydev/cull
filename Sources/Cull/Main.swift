@@ -121,6 +121,16 @@ struct CullApp: App {
 }
 
 extension AppInfo {
+    var isCull: Bool {
+        url == Bundle.main.bundleURL || bundleID?.lowercased() == "dev.melkey.cull"
+    }
+
+    var screenTimeText: String? {
+        guard let recentUse else { return nil }
+        if recentUse < 60 { return "<1 min" }
+        return Duration.seconds(recentUse).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+
     /// When the app was last used, as a reader would say it.
     func lastUsedText(now: Date = .now) -> String {
         switch usage {
@@ -143,9 +153,7 @@ extension AppInfo {
         switch usage {
         case .running: "Running process"
         case .opened:
-            recentUse.map {
-                "Screen Time, \(Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes], width: .narrow))) lately"
-            } ?? "Open record"
+            screenTimeText.map { "Screen Time, \($0) lately" } ?? "Open record"
         case .activity: "File activity"
         case .never:
             installed.map { "Never opened, here since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
@@ -155,6 +163,7 @@ extension AppInfo {
 
     /// The evidence as the list's second line, where the "last used" column already says "Never".
     var evidenceText: String {
+        if let time = screenTimeText { return "Screen Time · \(time)" }
         let prefix = place.map { "\($0) · " } ?? ""
         guard usage == .never, let installed else { return prefix + basisText }
         return prefix + "Since \(installed.formatted(.dateTime.month(.abbreviated).year()))"

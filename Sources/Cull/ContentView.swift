@@ -35,6 +35,9 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
+        .sheet(item: $model.inspectingCopies) { app in
+            CopiesSheet(model: model, app: app)
+        }
         .sheet(item: $model.detail) { app in
             if let advisory = model.advisory(for: app) { AdvisorySheet(app: app, advisory: advisory) }
         }

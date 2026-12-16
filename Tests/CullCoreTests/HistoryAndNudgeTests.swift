@@ -23,7 +23,8 @@ import Testing
         defer { box.cleanUp() }
         let database = try makeDatabase(in: box, rows: [
             ("/app/usage", "com.acme.Editor", 1000, 1600),
-            ("/app/usage", "com.acme.Editor", 5000, 5300),
+            ("/app/usage", "com.acme.editor", 5000, 5300),
+            ("/app/usage", "com.acme.editor", 8000, 7900),
             ("/app/usage", "com.acme.other", 2000, 2060),
             ("/app/inFocus", "com.acme.ignored", 9000, 9900),
             ("/app/usage", nil, 100, 200),
@@ -58,6 +59,37 @@ import Testing
         #expect(editor.usage == .opened(lastWeek))
         #expect(editor.recentUse == 7200)
         #expect(apps.first { $0.name == "Other" }?.recentUse == nil)
+    }
+
+    @Test func historyCountsOneInstalledAppAcrossVersionsAndIgnoresAbsentApps() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        try box.makeApp("Game/Classic/Game.app", bundleID: "com.acme.Game")
+        try box.makeApp("Game/Beta/Game Beta.app", bundleID: "com.acme.game")
+        try box.makeApp("Game/Launcher.app", bundleID: "com.acme.launcher")
+        let recent = RecentUse(lastUsed: .now.addingTimeInterval(-50), seconds: 3600)
+        var scanner = AppScanner(roots: [box.apps], userLibrary: box.userLibrary)
+        scanner.history = ["com.acme.game": recent, "com.acme.gone": recent]
+        let scanned = scanner.scan()
+        let inventory = AppInventory(scanned)
+        #expect(scanned.count == 3)
+        #expect(inventory.apps.count == 2)
+        #expect(inventory.historyCount == 1)
+        let game = try #require(inventory.apps.first { $0.name == "Game" })
+        #expect(game.recentUse == 3600)
+        #expect(inventory.copies[game.id]?.count == 2)
+        #expect(inventory.apps.reduce(0) { $0 + $1.size } == scanned.reduce(0) { $0 + $1.size })
+    }
+
+    @Test func screenTimeDoesNotTurnAnUnopenedBuildIntoAnInstalledCopy() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let url = try box.makeApp("Unopened.app", bundleID: "com.acme.editor")
+        let found = AppFinder.Found(url: url, isInstalled: false, isTopLevel: false)
+        var scanner = AppScanner(roots: [box.apps], userLibrary: box.userLibrary)
+        scanner.history = ["com.acme.editor": RecentUse(lastUsed: .now, seconds: 60)]
+        #expect(scanner.inspect(found, running: [], now: .now) == nil)
+        #expect(scanner.inspect(found, running: [url.path], now: .now)?.usage == .running)
     }
 }
 

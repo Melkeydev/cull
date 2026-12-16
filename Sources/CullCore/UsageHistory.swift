@@ -37,8 +37,9 @@ public enum UsageHistory {
 
         // Dates are seconds since 2001, the same reference `Date` uses.
         let query = """
-            SELECT ZVALUESTRING, MAX(ZENDDATE), SUM(ZENDDATE - ZSTARTDATE) FROM ZOBJECT
-            WHERE ZSTREAMNAME = '/app/usage' AND ZVALUESTRING IS NOT NULL GROUP BY ZVALUESTRING
+            SELECT LOWER(ZVALUESTRING), MAX(ZENDDATE), SUM(ZENDDATE - ZSTARTDATE) FROM ZOBJECT
+            WHERE ZSTREAMNAME = '/app/usage' AND ZVALUESTRING != '' AND ZENDDATE > ZSTARTDATE
+            GROUP BY LOWER(ZVALUESTRING)
             """
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }

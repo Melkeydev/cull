@@ -45,9 +45,11 @@ public struct AppScanner: Sendable {
         let spotlight = SpotlightFacts(for: url)
         let recent = bundleID.flatMap { history[$0.lowercased()] }
         let opened = [spotlight.lastUsed, recent?.lastUsed].compactMap { $0 }.max()
-        // Outside the Applications folders an app counts once it has been opened. Until then it
-        // is a download or something a developer built, not an app that was installed.
-        if !found.isInstalled, opened == nil { return nil }
+        // A shared Screen Time record doesn't prove a specific download or build was opened.
+        if !found.isInstalled, spotlight.lastUsed == nil, !running.contains(url.path) { return nil }
+        let size = spotlight.size ?? DiskSize.of(url)
+        // Some updaters leave an empty .app directory after removing an edition.
+        if bundleID == nil && size == 0 { return nil }
         let dates = try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
         // A macOS upgrade resets every app's "date added", so the bundle's own modification date
         // (when it was installed or last updated) wins when it is older.
@@ -59,7 +61,7 @@ public struct AppScanner: Sendable {
             bundleName: info?["CFBundleName"] as? String,
             bundleID: bundleID,
             version: info?["CFBundleShortVersionString"] as? String,
-            size: spotlight.size ?? DiskSize.of(url),
+            size: size,
             usage: .resolve(
                 isRunning: running.contains(url.path),
                 opened: opened,

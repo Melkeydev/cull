@@ -31,6 +31,11 @@ updater) counts as part of the app it is filed beside. Outside the Applications 
 listed once it has been opened; before that it is a download or a build. Such apps are labelled
 with where they are, for example "Downloads".
 
+**Multiple copies.** In Unused apps, copies with the same bundle identifier share one icon.
+The size includes every copy and the timeline uses the most recent activity across the group.
+Click the icon or its row to inspect each path and choose individual copies. Select all skips
+groups. Apps with different identifiers stay separate even if they have the same name or icon.
+
 ## How it decides an app is unused
 
 macOS has no single trustworthy "last used" value, so Cull takes the strongest evidence it finds:
@@ -42,9 +47,11 @@ macOS has no single trustworthy "last used" value, so Cull takes the strongest e
 3. **Active.** The newest write to the app's own preferences, saved state, caches or support folder.
 4. **Never opened.** No record at all. These are ordered by how long the bundle has been on disk.
 
-**Screen Time history** (Screen Time in the top bar, off by default) adds the Mac's own usage log to step 2. It sees
-apps that start at login and shows time spent, but macOS only lets an app read it with Full Disk
-Access, and it reaches back a few weeks.
+**Screen Time** is optional and requires Full Disk Access. It adds recent usage from this Mac
+to step 2, which can help with apps that open at login. The panel counts apps in Cull that match
+the usage log. Each app counts once because macOS records usage by bundle identifier. It cannot
+tell which copy you used. Choose **Show all apps, most recent first** to see time spent over
+the last few weeks, including apps outside your current cutoff.
 
 ## What it removes
 

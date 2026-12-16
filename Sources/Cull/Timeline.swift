@@ -19,13 +19,13 @@ struct Timeline: View {
     var body: some View {
         GeometryReader { proxy in
             let plot = CGRect(x: 20, y: 52, width: proxy.size.width - 64, height: proxy.size.height - 96)
-            let placed = dust.place(model.apps, in: plot)
+            let placed = dust.place(model.timelineApps, in: plot)
             let cut = plot.minX + TimeScale.position(days: model.filter.days) * plot.width
             ZStack(alignment: .topLeading) {
                 ground(cut: model.mode == .unused ? cut : nil, plot: plot)
                 DustCanvas(
                     dust: dust, animates: model.animates,
-                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.apps.map(\.id)),
+                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.timelineApps.map(\.id)),
                     emphasis: model.emphasis, target: model.crumble)
                 ForEach(placed) { marks(for: $0) }
                 axis(plot: plot, height: proxy.size.height)
@@ -75,7 +75,7 @@ struct Timeline: View {
     private func marks(for item: Placed) -> some View {
         let side = item.rect.width
         let outline = RoundedRectangle(cornerRadius: side * 0.21)
-        let isMarked = model.mode == .unused && model.selection.contains(item.id)
+        let isMarked = model.mode == .unused && model.isSelected(item.app)
         let advisory = model.mode == .security ? model.advisory(for: item.app) : nil
         if isMarked || advisory != nil || model.hovered == item.id {
             outline

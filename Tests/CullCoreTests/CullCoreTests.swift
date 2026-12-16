@@ -31,6 +31,31 @@ import Testing
 }
 
 @Suite struct ScannerTests {
+    @Test func keepsSeparateAppsWithTheSameNameAndSkipsEmptyBundles() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        try FileManager.default.createDirectory(at: box.apps.appending(path: "Empty.app/Contents/MacOS"), withIntermediateDirectories: true)
+        try box.makeApp("Suite/Tool.app", bundleID: "com.acme.tool")
+        try box.makeApp("Tool.app", bundleID: "com.other.tool")
+        let scanned = AppScanner(roots: [box.apps], userLibrary: box.userLibrary).scan()
+        #expect(scanned.count == 2)
+        let missingID = [box.app("One", id: nil), box.app("Two", id: nil), box.app("Three", id: ""), box.app("Four", id: "")]
+        let inventory = AppInventory(scanned + missingID)
+        #expect(inventory.apps.count == 6)
+        #expect(inventory.copies.isEmpty)
+    }
+
+    @Test func aRunningCopyKeepsTheGroupActiveAndOriginalSizesStayIntact() throws {
+        let old = AppInfo(url: URL(filePath: "/Applications/Tool.app"), name: "Tool", bundleID: "com.acme.tool", size: 123)
+        let active = AppInfo(url: URL(filePath: "/Applications/Other/Tool.app"), name: "Tool", bundleID: "com.acme.tool",
+                             size: 77, usage: .running)
+        let inventory = AppInventory([old, active])
+        #expect(inventory.apps.map(\.usage) == [.running])
+        #expect(inventory.apps.map(\.size) == [200])
+        #expect(inventory.copies[active.id] == [active, old])
+        #expect(AppInventory([active, old]).apps == inventory.apps)
+    }
+
     @Test func findsAppsHoweverDeepAndSkipsWhatIsPartOfSomethingElse() throws {
         let box = try Sandbox()
         defer { box.cleanUp() }
