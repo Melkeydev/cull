@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Cull</h1>
 <p align="center">
-  Find the Mac apps you stopped using, and remove them with everything they left behind.
+  Find the Mac apps you stopped using and remove them along with the files you choose.
 </p>
 <p align="center">
   <a href="https://github.com/Melkeydev/cull/actions/workflows/test.yml"><img src="https://github.com/Melkeydev/cull/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
@@ -12,55 +12,55 @@
   <img src="https://img.shields.io/badge/status-beta-d9822b" alt="Beta">
 </p>
 
-> **Beta.** Cull is new and has been used on few Macs so far. Everything it removes goes to the
-> Trash and can be put back, but expect rough edges. What has and has not been checked is in the
-> [checklist](CHECKLIST.md); please [report](https://github.com/Melkeydev/cull/issues) what you find.
+**[Download Cull for Mac](https://github.com/Melkeydev/cull/releases/latest/download/Cull.zip)** · [Installation options](#install)
+
+> **Beta.** Review your selection before moving anything to the Trash. Keep the items there
+> until you're sure you won't need them. See [what we've tested](CHECKLIST.md) or
+> [report a bug](https://github.com/Melkeydev/cull/issues).
 
 ![Cull's window: every app placed at the moment it was last used, one crumbling into dust under the pointer](docs/timeline.png)
 
 ## What it is
 
-Cull is a small native Mac app. It shows every app on your Mac on a timeline, placed where you
-last used it, so the ones gathering dust are obvious. Pick some, look over what will go, and Cull
-moves each app and its leftover files to the Trash.
+Cull is a native Mac app that shows your apps on a timeline by last use. Pick the ones gathering
+dust, review their files, then move your selection to the Trash.
 
 - **It shows you what you don't use.** Most app removers wait for you to name an app.
 - **It takes the leftovers too.** Preferences, caches, containers and saved state, matched exactly.
-- **Everything can be undone.** One click puts an app and all its files back where they were.
+- **You can change your mind.** Use Undo while the app and its files are still in the Trash.
 - **It is small and quick.** Under 9 MB, no dependencies, and it lists your apps in about a tenth of a second.
 - **It works offline.** Even the security check runs on your Mac.
 
 ## Install
 
-Cull runs on macOS 14 or newer, on Apple silicon and Intel. Nothing needs compiling.
+Cull runs on macOS 14 or newer, on Apple silicon and Intel.
 
-**One line**
+**Download**
+
+[Download Cull.zip](https://github.com/Melkeydev/cull/releases/latest/download/Cull.zip), unzip it,
+then drag `Cull.app` to Applications and double-click to open it. Cull is signed by Melkey, LLC
+and notarised by Apple.
+
+**Terminal**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Melkeydev/cull/main/install.sh | bash
 ```
 
-This downloads the latest release, verifies it, puts `Cull.app` in `/Applications` and opens it.
-[Read the script](install.sh) before you run it; it is short.
+The [installer](install.sh) downloads the latest release, verifies it and opens Cull. It uses
+`/Applications` if you can write there, otherwise `~/Applications`.
 
 - It never asks for your password, and refuses to run with `sudo`.
 - The download is checked against the SHA-256 checksum published with the release.
-- If the GitHub CLI is installed and signed in, it is also checked against the release's signed
-  build attestation, which proves the file was built from this repository by its release
-  workflow. Set `CULL_REQUIRE_ATTESTATION=1` to refuse to install without that check.
-- The app must be signed with Cull's Apple Developer ID (Melkey, LLC), or it is not installed.
-- It only ever replaces a copy of Cull, and a download cut short does nothing.
-
-**Download**
-
-Get [Cull.zip](https://github.com/Melkeydev/cull/releases/latest/download/Cull.zip), unzip it and
-drag `Cull.app` to Applications. It is signed with an Apple Developer ID and notarised by Apple,
-so it opens with a double-click.
+- If you're signed in to the GitHub CLI, the installer also verifies the release's signed
+  build attestation. Set `CULL_REQUIRE_ATTESTATION=1` to require this check for downloaded releases.
+- The installer checks that the downloaded app is signed with Melkey, LLC's Apple Developer ID.
+- If it can't download the release or its checksum, it tries to build from source with Swift 6.
+  A local build has a different signature, which can affect Undo.
 
 **Homebrew**
 
-Cull is not in Homebrew's own list yet, so the first two lines tell Homebrew to read the formula
-from this repository:
+Cull uses its own Homebrew tap. Run all three commands the first time you install it.
 
 ```sh
 brew tap melkeydev/cull https://github.com/Melkeydev/cull
@@ -68,8 +68,8 @@ brew trust melkeydev/cull
 brew install cull
 ```
 
-Then `cull` opens it. Homebrew keeps the app in its own folder; to see it in Launchpad and
-Spotlight too, run `ln -sf "$(brew --prefix)/opt/cull/Cull.app" /Applications/Cull.app`.
+Run `cull` to open it. Homebrew keeps the app in its own folder. If Cull isn't already in
+Applications, you can add a shortcut with `ln -s "$(brew --prefix)/opt/cull/Cull.app" /Applications/`.
 
 **From source**
 
@@ -78,14 +78,13 @@ git clone https://github.com/Melkeydev/cull.git && cd cull
 ./scripts/bundle.sh && open build/Cull.app
 ```
 
-This is the only route that needs a compiler: Swift 6, which comes with Xcode 16 or newer.
+Building from source requires Swift 6, included with Xcode 16 or newer.
 
 | | |
 |---|---|
 | **Checked on** | Fresh Macs with macOS 15 and 26 on Apple silicon and macOS 15 on Intel, by the [Install workflow](.github/workflows/install.yml): each installs Cull, then removes and restores a throwaway app with it. macOS 14 is supported but has not been tried. |
-| **Update** | Run the same command again, or `brew upgrade cull`. |
-| **Uninstall** | Drag Cull to the Trash, or `brew uninstall cull`. What it keeps is in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
-| **Not yet** | A download you can double-click, and a plain `brew install cull`. Cull is not yet signed with an Apple Developer ID, so a copy downloaded in a browser is blocked by macOS until you allow it in System Settings; the two commands above do not have that problem. Homebrew's own list needs that signature too, and a project older and better known than this one is today. |
+| **Update** | Quit Cull. Replace the app with a fresh download, rerun the installer or use `brew upgrade cull`, depending on how you installed it. |
+| **Uninstall** | Turn off Reminder if enabled, then quit Cull. Drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
 
 ## How it works
 
@@ -99,13 +98,18 @@ process, the last time it was opened, or the last time it wrote to its own files
 more space it takes. Drag the line to say how long counts as unused. Point at an app and it
 crumbles as far as its age has earned. Click to select, on the timeline or in the list.
 
-**3. You review.** Before anything moves, Cull lists each app and every file that would go with
-it. Untick anything you want to keep.
+**3. You review.** Click **Review and remove** to see the files Cull found for each app.
+Untick any files you want to keep. Nothing moves until you click **Move to Trash**.
 
 <img src="docs/review.png" width="560" alt="The review sheet: three apps and the files that go with each">
 
-**4. It moves them to the Trash, and can put them back.** Nothing is deleted. Cull notes where
-every piece came from, so Undo restores the app and all of its files until you empty the Trash.
+**4. You can undo a removal.** Click **Undo** after a move. For earlier removals, open
+**Undo** in the top bar and click **Put back** next to the app. Once you empty the Trash,
+Cull can no longer restore those items.
+
+If Undo fails, choose **Show in Trash** when available, then right-click the item in Finder
+and choose **Put Back**. This can happen if you removed the app with an unsigned build
+and upgraded to a signed release.
 
 <img src="docs/tour.png" width="720" alt="The tour's Undo stop: remove now, change your mind later">
 
