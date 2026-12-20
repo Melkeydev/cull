@@ -26,7 +26,14 @@ struct ReviewSheet: View {
                     ForEach($plan.entries) { $entry in
                         HStack(spacing: 10) {
                             AppIcon(url: entry.app.url, size: 24)
-                            Text(entry.app.name).font(.label).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.app.name).font(.label).lineLimit(1)
+                                if let id = entry.app.bundleID,
+                                   model.apps.contains(where: { $0.id != entry.id && $0.bundleID?.lowercased() == id.lowercased() }) {
+                                    Text(entry.app.url.path).font(.small).foregroundStyle(Theme.secondary)
+                                        .lineLimit(1).truncationMode(.middle).help(entry.app.url.path)
+                                }
+                            }
                             Spacer(minLength: 12)
                             Text(entry.app.size.fileSize).font(.geistMono(13))
                         }
@@ -43,7 +50,7 @@ struct ReviewSheet: View {
             Hairline()
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Frees \(plan.totalBytes.fileSize)")
+                    Text("\(plan.totalBytes.fileSize) will move to the Trash")
                         .font(.geist(16, .semibold))
                         .foregroundStyle(Theme.hero)
                     if plan.needsPassword {

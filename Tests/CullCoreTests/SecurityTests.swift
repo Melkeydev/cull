@@ -1,132 +1,133 @@
 import Foundation
+import Security
 import Testing
 @testable import CullCore
 
-@Suite struct SecurityTests {
-    let product = Product("acme", "widget")
+@Suite struct TrustTests {
+    let first = SigningIdentity(team: "A123", name: "Studio")
+    let other = SigningIdentity(team: "B456", name: "Studio")
 
-    /// One API page with `matches` as the vulnerable entries of a CVE each, plus optional host systems.
-    func page(_ cves: [(id: String, severity: String, matches: [[String: Any]], systems: [String])]) throws -> Data {
-        let vulnerabilities = cves.map { cve -> [String: Any] in
-            let vulnerable = cve.matches.map { $0.merging(["vulnerable": true]) { a, _ in a } }
-            let systems = cve.systems.map { ["vulnerable": false, "criteria": $0] as [String: Any] }
-            return ["cve": [
-                "id": cve.id,
-                "descriptions": [["lang": "es", "value": "no"], ["lang": "en", "value": "Summary of \(cve.id)"]],
-                "metrics": ["cvssMetricV31": [["cvssData": ["baseSeverity": cve.severity]]]],
-                "configurations": [["nodes": [["cpeMatch": vulnerable], ["cpeMatch": systems]]]],
-            ]]
+    @Test func firstCheckAndCertificateRenewalAreNotChanges() {
+        let original = TrustCheck(.developerID, signer: first)
+        #expect(!original.changed)
+        #expect(!original.needsReview)
+        let renewal = SigningIdentity(team: first.team, name: "New company name")
+        #expect(!TrustCheck(.developerID, signer: renewal, previous: first).changed)
+        let changed = TrustCheck(.developerID, signer: other, previous: first, notarized: true)
+        #expect(changed.changed)
+        #expect(changed.needsReview)
+        #expect(changed.label == "Signer changed")
+        #expect(changed.reviewPriority > TrustCheck(.adHoc).reviewPriority)
+        #expect(TrustCheck(.invalid).reviewPriority > TrustCheck(.unsigned).reviewPriority)
+    }
+
+    @Test func separatesTheDeveloperNameFromTheCertificateTypeAndTeam() {
+        let subject = "Developer ID Application: Studio (A123)"
+        #expect(SigningIdentity.developer(team: "A123", subject: subject) == first)
+        #expect(SigningIdentity.developer(team: "B456", subject: subject).name == "Studio (A123)")
+        #expect(SigningIdentity.developer(team: "A123", subject: nil).name == "Team A123")
+    }
+
+    @Test func notarizationNeedsPositiveEvidence() {
+        let signed = TrustCheck(.developerID, signer: first)
+        #expect(signed.label == "Signed")
+        #expect(signed.notarizationText == "Unconfirmed offline")
+        #expect(TrustCheck(.developerID, signer: first, notarized: true).label == "Notarized")
+        #expect(TrustCheck(.appStore, signer: first).notarizationText == "Not required")
+        for type in [TrustCheck.Signature.adHoc, .unsigned, .unavailable, .invalid, .unverified, .development] {
+            #expect(TrustCheck(type).needsReview)
         }
-        return try JSONSerialization.data(withJSONObject: ["totalResults": 1234, "vulnerabilities": vulnerabilities])
     }
 
-    func cpe(_ product: String = "widget", version: String = "*", update: String = "*", target: String = "*") -> String {
-        "cpe:2.3:a:acme:\(product):\(version):\(update):*:*:*:\(target):*:*"
+    @Test func localHistorySurvivesUpdatesAndFailuresWithoutMixingCopies() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let file = box.root.appending(path: "Cull/signers.json")
+        let url = try box.makeApp("Test.app", bundleID: "com.example.test")
+        let copy = try box.makeApp("Build/Test.app", bundleID: "com.example.test")
+        var history = try SigningHistory.load(from: file)
+        #expect(history[url] == nil)
+        history.record([url: TrustCheck(.developerID, signer: first), copy: TrustCheck(.appStore, signer: other)])
+        try history.save(to: file)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        var loaded = try SigningHistory.load(from: file)
+        loaded.record([url: TrustCheck(.unavailable), copy: TrustCheck(.unsigned)])
+        #expect(loaded[url] == first)
+        #expect(loaded[copy] == other)
+        #expect(TrustCheck(.developerID, signer: other, previous: loaded[url]).changed)
+        try Data("invalid".utf8).write(to: file)
+        #expect(throws: DecodingError.self) { try SigningHistory.load(from: file) }
     }
 
-    @Test func matchesOnlyTheInstalledVersionOnMac() throws {
-        let data = try page([
-            ("CVE-1", "HIGH", [["criteria": cpe(), "versionStartIncluding": "3.5.0", "versionEndExcluding": "3.5.11"]], []),
-            ("CVE-2", "CRITICAL", [["criteria": cpe(), "versionEndExcluding": "3.5.2"]], []),            // already fixed
-            ("CVE-3", "MEDIUM", [["criteria": cpe(), "versionEndIncluding": "3.6.9"]], []),              // no fix named
-            ("CVE-4", "HIGH", [["criteria": cpe(version: "3.5.5", update: "beta1")]], []),               // a beta, not the release
-            ("CVE-5", "LOW", [["criteria": cpe(version: "3.5.5")]], []),                                  // exactly this release
-            ("CVE-6", "CRITICAL", [["criteria": cpe(target: "android"), "versionEndExcluding": "9.0"]], []),
-            ("CVE-7", "CRITICAL", [["criteria": cpe(), "versionEndExcluding": "9.0"]], ["cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"]),
-            ("CVE-8", "HIGH", [["criteria": cpe(), "versionEndExcluding": "4.0"]], ["cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*", "cpe:2.3:o:apple:macos:-:*:*:*:*:*:*:*"]),
-            ("CVE-9", "CRITICAL", [["criteria": cpe("widget_pro"), "versionEndExcluding": "9.0"]], []),  // another product
-            ("CVE-10", "HIGH", [["criteria": cpe(), "versionEndExcluding": "not-a-version"]], []),        // unreadable bound
-        ])
-        let result = try NVD.matches(in: data, product: product, version: "3.5.5 (4821)")
-        #expect(result.total == 1234)
-        #expect(result.found.map(\.id) == ["CVE-1", "CVE-3", "CVE-5", "CVE-8"])
-        #expect(result.found.map(\.severity) == [.high, .medium, .low, .high])
-        #expect(result.found.map(\.fixedIn) == ["3.5.11", nil, nil, "4.0"])
-        #expect(result.found.first?.summary == "Summary of CVE-1")
+    @Test func macOSRecognisesItsOwnSignature() {
+        let system = TrustCheck.inspect(URL(fileURLWithPath: "/usr/bin/true"))
+        #expect(system.signature == .apple)
+        #expect(system.signer?.name == "Apple")
+        #expect(!system.needsReview)
     }
 
-    @Test func aVersionWithNoNumbersMatchesNothing() throws {
-        let data = try page([("CVE-1", "HIGH", [["criteria": cpe()]], [])])
-        #expect(try NVD.matches(in: data, product: product, version: "").found.isEmpty)
-        #expect(try NVD.matches(in: data, product: product, version: "1.0").found.count == 1)
+    @Test func missingFilesAreNotReportedAsUnsignedOrInvalid() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let missing = TrustCheck.inspect(box.root.appending(path: "Missing.app"))
+        #expect(missing.signature == .unavailable)
+        #expect(TrustCheck.failure(errSecCSUnsigned, previous: nil).signature == .unsigned)
+        #expect(TrustCheck.failure(errSecCSBadResource, previous: nil).signature == .invalid)
+        #expect(TrustCheck.failure(errSecCSBadNestedCode, previous: nil).signature == .invalid)
+        #expect(TrustCheck.failure(errSecCSSignatureUntrusted, previous: nil).signature == .unverified)
     }
 
-    @Test func versionsCompareByNumberNotByText() {
-        #expect(Version.parse("7.1.9 (88375)") == [7, 1, 9])
-        #expect(Version.parse("Version 2.0") == [2, 0])
-        #expect(Version.parse("beta") == nil)
-        #expect(Version.compare([3, 10], [3, 9]) == .orderedDescending)
-        #expect(Version.compare([3, 5], [3, 5, 0]) == .orderedSame)
-        #expect(Version.compare([157, 0, 8103, 39], [157, 0, 8103, 100]) == .orderedAscending)
+    @Test func checksAThrowawayBundleWithoutRunningIt() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let app = try box.makeApp("Sample.app", bundleID: "com.example.sample")
+        let contents = app.appending(path: "Contents")
+        let info = contents.appending(path: "Info.plist")
+        let plist = ["CFBundleIdentifier": "com.example.sample", "CFBundleExecutable": "Sample", "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: info)
+        let executable = try box.touch("MacOS/Sample", in: contents)
+        try Data("#!/bin/sh\nexit 1\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let resource = try box.touch("Resources/Example.txt", in: contents)
+        #expect(TrustCheck.inspect(app).signature == .unsigned)
+        let sign = Process()
+        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        sign.arguments = ["--sign", "-", app.path]
+        try sign.run()
+        sign.waitUntilExit()
+        try #require(sign.terminationStatus == 0)
+        let result = TrustCheck.inspect(app)
+        #expect(result.signature == .adHoc)
+        #expect(result.signer == nil)
+        try Data("changed after signing".utf8).write(to: resource)
+        #expect(TrustCheck.inspect(app).signature == .invalid)
     }
 
-    @Test func advisoryNamesAFixOnlyWhenEveryVulnerabilityHasOne() {
-        func vulnerability(_ id: String, _ severity: Severity, fix: String?) -> Vulnerability {
-            Vulnerability(id: id, severity: severity, summary: "", fixedIn: fix)
+    @Test func checksEveryPathEvenWithoutVersionOrBundleID() async {
+        let apps = ["Main", "Other"].map { AppInfo(url: URL(fileURLWithPath: "/\($0).app"), name: $0, bundleID: nil) }
+        let results = Results()
+        await TrustScanner.scan(apps, history: SigningHistory(), inspect: { _, _ in TrustCheck(.adHoc) }) { url, _ in
+            await results.add(url)
         }
-        let fixable = Advisory(vulnerabilities: [vulnerability("a", .high, fix: "3.9"), vulnerability("b", .low, fix: "3.10.1")])
-        #expect(fixable.fixedIn == "3.10.1")
-        #expect(fixable.worst == .high)
-        #expect(Advisory(vulnerabilities: [vulnerability("a", .high, fix: "3.9"), vulnerability("b", .low, fix: nil)]).fixedIn == nil)
+        #expect(await results.urls == Set(apps.map(\.id)))
     }
 
-    @Test func scannerAsksForProductsOnlyAndPagesToTheNewestEntries() async throws {
-        let app = AppInfo(url: URL(filePath: "/Applications/iTerm.app"), name: "iTerm", bundleID: "com.googlecode.iterm2", version: "3.5.5")
-        let unknown = AppInfo(url: URL(filePath: "/Applications/Mystery.app"), name: "Mystery", bundleID: "com.example.mystery", version: "1.0")
-        let unversioned = AppInfo(url: URL(filePath: "/Applications/Old.app"), name: "Old", bundleID: "com.googlecode.iterm2")
-        let iterm = Product("iterm2", "iterm2")
-        let response = try page([("CVE-1", "HIGH", [["criteria": "cpe:2.3:a:iterm2:iterm2:*:*:*:*:*:*:*:*", "versionEndIncluding": "3.6.9"]], [])])
-
-        let requests = Requests()
-        var scanner = SecurityScanner()
-        scanner.pause = .zero
-        scanner.fetch = { url in
-            await requests.record(url)
-            return response
+    @Test func cancellingStopsDelivery() async {
+        let apps = (1...10).map { AppInfo(url: URL(fileURLWithPath: "/\($0).app"), name: "Sample", bundleID: nil) }
+        let results = Results()
+        let task = Task {
+            await TrustScanner.scan(apps, history: SigningHistory(), inspect: { _, _ in TrustCheck(.adHoc) }) { url, _ in
+                await results.add(url)
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
         }
-        let report = await scanner.scan([app, unknown, unversioned])
-
-        #expect(report.checked == [app.url])
-        #expect(report.advisories[app.url]?.vulnerabilities.map(\.id) == ["CVE-1"])
-        let asked = await requests.urls
-        #expect(asked == [NVD.endpoint(for: iterm), NVD.endpoint(for: iterm, startIndex: 1234 - NVD.pageSize)])
-        #expect(asked.allSatisfy { !$0.absoluteString.contains("3.5.5") })
+        await task.value
+        #expect(await results.urls.count == 1)
     }
 
-    @Test func readsFurtherBackWhileNewPagesAreFullOfHits() async throws {
-        let app = AppInfo(url: URL(filePath: "/Applications/iTerm.app"), name: "iTerm", bundleID: "com.googlecode.iterm2", version: "3.5.5")
-        let match = ["criteria": "cpe:2.3:a:iterm2:iterm2:*:*:*:*:*:*:*:*", "versionEndExcluding": "4.0"]
-        let requests = Requests()
-        var scanner = SecurityScanner()
-        scanner.pause = .zero
-        scanner.fetch = { url in
-            let start = await requests.record(url)
-            // Every page but the oldest one read is dense with hits; ids differ per page.
-            return try page((0..<(start == 634 ? 3 : 60)).map { ("CVE-\(start)-\($0)", "HIGH", [match], []) })
-        }
-        let report = await scanner.scan([app])
-        #expect(await requests.starts == [0, 1034, 834, 634])
-        #expect(report.advisories[app.url]?.vulnerabilities.count == 60 * 3 + 3)
-    }
-
-    @Test func aFailedLookupIsReportedNotSwallowed() async {
-        let app = AppInfo(url: URL(filePath: "/Applications/iTerm.app"), name: "iTerm", bundleID: "com.googlecode.iterm2", version: "3.5.5")
-        var scanner = SecurityScanner()
-        scanner.pause = .zero
-        scanner.fetch = { _ in throw URLError(.notConnectedToInternet) }
-        let report = await scanner.scan([app])
-        #expect(report.failed == [app.url])
-        #expect(report.checked.isEmpty)
-    }
-}
-
-private actor Requests {
-    var urls: [URL] = []
-    var starts: [Int] { urls.map { Int(URLComponents(url: $0, resolvingAgainstBaseURL: false)!.queryItems!.last!.value!)! } }
-
-    @discardableResult
-    func record(_ url: URL) -> Int {
-        urls.append(url)
-        return starts.last!
+    private actor Results {
+        var urls: Set<URL> = []
+        func add(_ url: URL) { urls.insert(url) }
     }
 }

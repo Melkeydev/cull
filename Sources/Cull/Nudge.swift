@@ -54,7 +54,7 @@ enum Nudge {
         if UserDefaults.standard.bool(forKey: Preference.history), let history = try? UsageHistory.read() {
             scanner.history = history
         }
-        let apps = scanner.scan().filter { $0.url != Bundle.main.bundleURL }
+        let apps = AppInventory(scanner.scan().filter { !$0.isCull }).apps
         guard let message = NudgeAgent.message(for: apps, idleDays: idleDays, idleLabel: idleLabel) else {
             say("No app has been unused for \(idleLabel). Nothing to say.")
             return

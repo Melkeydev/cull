@@ -19,10 +19,6 @@ enum Theme {
         colors: [Color(hex: 0xFFD27A), Color(hex: 0xFF7A45), Color(hex: 0xF0406A)],
         startPoint: .leading, endPoint: .trailing)
 
-    /// Security view: an app that was checked and has nothing against it, and one not checked.
-    static let allClear = Color(hex: 0x1F6B5C)
-    static let unchecked = Color(hex: 0x2F3445)
-
     static let radius: CGFloat = 14
     static let gutter: CGFloat = 24
 

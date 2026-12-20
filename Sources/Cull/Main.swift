@@ -68,29 +68,16 @@ enum Main {
         }
     }
 
-    /// `Cull --security [Name…]`: looks the named apps, or every app the database covers, up
-    /// against known vulnerabilities. Sends product names to nvd.nist.gov; changes nothing.
+    /// Read-only local verification. Only the window records a new signing history.
     static func printSecurity(for names: Set<String>) async {
-        let apps = AppScanner().scan()
-        let targets = SecurityScanner.checkable(apps).filter { names.isEmpty || names.contains($0.name.lowercased()) }
-        print("Checking \(targets.count) of \(apps.count) apps against nvd.nist.gov")
-        let report = await SecurityScanner().scan(targets)
-        for app in targets {
-            let title = "\(pad(app.name, 22)) \(pad(app.version ?? "", 16))"
-            guard report.checked.contains(app.url) else {
-                print("\(title) lookup failed")
-                continue
-            }
-            guard let advisory = report.advisories[app.url] else {
-                print("\(title) no known vulnerabilities")
-                continue
-            }
-            let fix = advisory.fixedIn.map { ", update to \($0) or later" } ?? ""
-            print("\(title) \(advisory.vulnerabilities.count) known, worst \(advisory.worst.label.lowercased())\(fix)")
-            for vulnerability in advisory.vulnerabilities.prefix(8) {
-                let fixed = vulnerability.fixedIn.map { "fixed in \($0)" } ?? "no fix listed"
-                print("    \(pad(vulnerability.id, 16)) \(pad(vulnerability.severity.label, 9)) \(fixed)")
-            }
+        let apps = AppScanner().scan().filter { names.isEmpty || names.contains($0.name.lowercased()) }
+        let history = (try? SigningHistory.load()) ?? SigningHistory()
+        await TrustScanner.scan(apps, history: history) { url, check in
+            print("\(url.path)  \(check.label)")
+            if let signer = check.signer { print("    \(signer.name) · \(signer.team)") }
+            if let previous = check.previous, check.changed { print("    Previously \(previous.name) · \(previous.team)") }
+            print("    Notarization  \(check.notarizationText)")
+            if let error = check.error { print("    \(error)") }
         }
     }
 
@@ -121,6 +108,16 @@ struct CullApp: App {
 }
 
 extension AppInfo {
+    var isCull: Bool {
+        url == Bundle.main.bundleURL || bundleID?.lowercased() == "dev.melkey.cull"
+    }
+
+    var screenTimeText: String? {
+        guard let recentUse else { return nil }
+        if recentUse < 60 { return "<1 min" }
+        return Duration.seconds(recentUse).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+
     /// When the app was last used, as a reader would say it.
     func lastUsedText(now: Date = .now) -> String {
         switch usage {
@@ -143,9 +140,7 @@ extension AppInfo {
         switch usage {
         case .running: "Running process"
         case .opened:
-            recentUse.map {
-                "Screen Time, \(Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes], width: .narrow))) lately"
-            } ?? "Open record"
+            screenTimeText.map { "Screen Time, \($0) lately" } ?? "Open record"
         case .activity: "File activity"
         case .never:
             installed.map { "Never opened, here since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
@@ -155,9 +150,10 @@ extension AppInfo {
 
     /// The evidence as the list's second line, where the "last used" column already says "Never".
     var evidenceText: String {
+        if let time = screenTimeText { return "Screen Time · \(time)" }
         let prefix = place.map { "\($0) · " } ?? ""
         guard usage == .never, let installed else { return prefix + basisText }
-        return prefix + "Here since \(installed.formatted(.dateTime.month(.abbreviated).year()))"
+        return prefix + "Since \(installed.formatted(.dateTime.month(.abbreviated).year()))"
     }
 
     /// Where the app is kept, when that is not one of the Applications folders: the folder's

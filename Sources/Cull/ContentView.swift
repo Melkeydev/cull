@@ -35,8 +35,11 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
+        .sheet(item: $model.inspectingCopies) { app in
+            CopiesSheet(model: model, app: app)
+        }
         .sheet(item: $model.detail) { app in
-            if let advisory = model.advisory(for: app) { AdvisorySheet(app: app, advisory: advisory) }
+            TrustSheet(model: model, app: app)
         }
         .alert("Not everything moved", isPresented: .init(get: { model.outcome != nil }, set: { if !$0 { model.outcome = nil } })) {
             if !model.stranded.isEmpty {
@@ -45,12 +48,6 @@ struct ContentView: View {
             Button("OK") {}
         } message: {
             Text(model.outcome ?? "")
-        }
-        .alert("Check your apps for known vulnerabilities?", isPresented: $model.isAskingConsent) {
-            Button("Check now") { model.startSecurityCheck() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(model.consentText)
         }
     }
 
@@ -72,9 +69,9 @@ struct ContentView: View {
             HStack(spacing: 20) {
                 ModeTab(title: "Unused apps", isSelected: model.mode == .unused) { model.mode = .unused }
                 ModeTab(
-                    title: "Security", state: model.securityState, badge: model.vulnerable.count,
+                    title: "Security", state: model.securityState, badge: model.reviewCount,
                     isSelected: model.mode == .security
-                ) { model.mode = .security }
+                ) { model.openSecurity() }
             }
             .padding(.leading, 22)
             .padding(.top, 8)
@@ -113,7 +110,7 @@ struct ContentView: View {
         Binding(get: { panel == which }, set: { if !$0 && panel == which { panel = nil } })
     }
 
-    /// The answer first: the space idle apps hold, or how many apps need an update.
+    /// Show the space idle apps hold or how many apps need review.
     private var hero: some View {
         let figure = model.heroFigure
         let caption = model.heroCaption
@@ -145,7 +142,8 @@ struct ContentView: View {
                 .font(.small)
                 .foregroundStyle(Theme.secondary)
             } else {
-                SeverityLegend()
+                Text("Select an app to see who signed it.")
+                    .font(.small).foregroundStyle(Theme.secondary)
             }
         }
         .padding(.horizontal, Theme.gutter)
@@ -205,37 +203,17 @@ struct ContentView: View {
 
     @ViewBuilder
     private var securityFooter: some View {
-        let uncovered = model.apps.count - model.checkable.count
-        Text("\(uncovered) of \(model.apps.count) apps are not in the database and cannot be checked.")
+        Text(model.historyProblem ?? "Checks run on this Mac. Signing and notarization can’t guarantee an app is safe.")
             .font(.body)
-            .foregroundStyle(Theme.secondary)
+            .foregroundStyle(model.historyProblem == nil ? Theme.secondary : Theme.emberSolid)
         Spacer()
-        if model.securityProgress != nil {
+        if model.checking {
             Button("Stop") { model.stopSecurityCheck() }
                 .buttonStyle(SecondaryButtonStyle())
         } else {
-            Button(model.cache.checkedAt == nil ? "Check now" : "Check again") { model.requestSecurityCheck() }
+            Button(model.checks.isEmpty ? "Check apps" : "Check again") { model.startSecurityCheck() }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.checkable.isEmpty)
-        }
-    }
-}
-
-private struct SeverityLegend: View {
-    var body: some View {
-        HStack(spacing: 12) {
-            ForEach([Severity.critical, .high, .medium, .low], id: \.self) { severity in
-                key(severity.label, severity.color)
-            }
-        }
-        .font(.small)
-        .foregroundStyle(Theme.secondary)
-    }
-
-    private func key(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10)
-            Text(title)
+                .disabled(model.apps.isEmpty || model.isScanning)
         }
     }
 }

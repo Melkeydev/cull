@@ -35,7 +35,6 @@ enum SortKey {
 enum Preference {
     static let history = "usesHistory"
     static let nudge = "monthlyReminder"
-    static let securityConsent = "securityConsent"
     static let welcomed = "hasSeenTour"
     static let log = "keepsLog"
 
@@ -44,7 +43,7 @@ enum Preference {
 
 /// Whether the optional Screen Time history made it into the last scan.
 enum HistoryStatus: Equatable {
-    case off, reading(Int), noAccess, unreadable
+    case off, reading, noAccess, unreadable
 }
 
 /// What the review sheet shows: each app about to be removed and the files that go with it.
@@ -88,7 +87,13 @@ struct Removal {
 
 @MainActor @Observable
 final class AppModel {
-    var apps: [AppInfo] = []
+    /// Keep every path for review and shared-file checks, even when the timeline shows one icon.
+    var apps: [AppInfo] = [] {
+        didSet { inventory = AppInventory(apps) }
+    }
+    private(set) var inventory = AppInventory([])
+    var inspectingCopies: AppInfo?
+    var timelineApps: [AppInfo] { inventory.apps }
     var mode = Mode.unused
     /// False when the screens are being drawn to image files, where nothing can move.
     var animates = true
@@ -127,13 +132,9 @@ final class AppModel {
     private(set) var logEntries: [ActivityLog.Entry] = []
 
     // Security
-    var cache = SecurityCache.load()
-    var securityFailed: Set<URL> = []
-    /// How many apps the running check has finished; nil when no check is running.
-    var securityProgress: Int?
-    var securityTotal = 0
-    var isAskingConsent = false
-    /// The app whose vulnerabilities are open in a sheet.
+    var checks: [URL: TrustCheck] = [:]
+    var checkedAt: Date?
+    var historyProblem: String?
     var detail: AppInfo?
     var securityTask: Task<Void, Never>?
 
@@ -142,11 +143,14 @@ final class AppModel {
         filter == .all || app.idleDays() >= filter.days
     }
 
-    var idle: [AppInfo] { apps.filter(isCandidate) }
+    var idle: [AppInfo] { inventory.apps.filter(isCandidate) }
 
     /// The rows on screen: `idle`, narrowed by the search and sorted.
     var visible: [AppInfo] {
-        let shown = idle.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+        let shown = idle.filter { app in
+            search.isEmpty || app.name.localizedCaseInsensitiveContains(search)
+                || inventory.copies[app.id]?.contains { $0.name.localizedCaseInsensitiveContains(search) } == true
+        }
         let sorted = switch sort {
         case .name: shown.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .lastUsed: shown.sorted { $0.idleSince < $1.idleSince }
@@ -157,11 +161,20 @@ final class AppModel {
 
     /// Everything ticked, in the list or on the map, whether or not the list currently shows it.
     var selected: [AppInfo] { apps.filter { selection.contains($0.id) } }
-    private var selectable: [AppInfo] { visible.filter { $0.usage != .running } }
-    var allSelected: Bool { !selectable.isEmpty && selectable.allSatisfy { selection.contains($0.id) } }
+    // Select all must never silently select the copies inside a group.
+    private var selectable: [AppInfo] { visible.filter { $0.usage != .running && inventory.copies[$0.id] == nil } }
+    var allSelected: Bool {
+        let choices = selectable
+        return !choices.isEmpty && choices.allSatisfy { selection.contains($0.id) }
+    }
+
+    func isSelected(_ app: AppInfo) -> Bool {
+        if let copies = inventory.copies[app.id] { return copies.contains { selection.contains($0.id) } }
+        return selection.contains(app.id)
+    }
 
     /// The headline figure. Unused: what the idle apps take up, as ("13", "GB"). Security: how
-    /// many apps have a known vulnerability.
+    /// many apps need review.
     var heroFigure: (value: String, unit: String) {
         guard mode == .unused else { return securityFigure }
         let parts = idle.reduce(0) { $0 + $1.size }.fileSize.split(separator: " ")
@@ -200,18 +213,21 @@ final class AppModel {
     func emphasis(_ app: AppInfo) -> Double {
         if hovered == app.id { return 1 }
         switch mode {
-        case .unused: return isCandidate(app) || selection.contains(app.id) ? 1 : 0.5
-        case .security: return advisory(for: app) != nil ? 1 : isChecked(app) ? 0.7 : 0.32
+        case .unused: return isCandidate(app) || isSelected(app) ? 1 : 0.5
+        case .security:
+            guard let result = trust(for: app) else { return 0.45 }
+            return result.needsReview ? 1 : 0.7
         }
     }
 
     /// What the timeline says about the app under the pointer.
     func note(for app: AppInfo) -> String {
         var parts = [app.size.fileSize, app.usage == .running ? "in use" : app.lastUsedText().lowercased()]
-        if let place = app.place { parts.append("in \(place)") }
-        if let advisory = advisory(for: app) {
-            parts.append("\(advisory.vulnerabilities.count) known \(advisory.vulnerabilities.count == 1 ? "flaw" : "flaws")")
+        if mode == .unused, let copies = inventory.copies[app.id] {
+            return "\(copies.count) copies · \(app.size.fileSize)"
         }
+        if let place = app.place { parts.append("in \(place)") }
+        if let check = trust(for: app) { parts.append(check.displayLabel(grouped: inventory.copies[app.id] != nil)) }
         return parts.joined(separator: " · ")
     }
 
@@ -240,6 +256,14 @@ final class AppModel {
     }
 
     func toggle(_ app: AppInfo) {
+        if inventory.copies[app.id] != nil {
+            inspectingCopies = app
+            return
+        }
+        toggleCopy(app)
+    }
+
+    func toggleCopy(_ app: AppInfo) {
         guard app.usage != .running else { return }
         if selection.remove(app.id) == nil { selection.insert(app.id) }
     }
@@ -261,6 +285,10 @@ final class AppModel {
     }
 
     func scan() async {
+        stopSecurityCheck()
+        checks = [:]
+        checkedAt = nil
+        historyProblem = nil
         isScanning = true
         let started = ContinuousClock.now
         let wantsHistory = usesHistory
@@ -270,7 +298,7 @@ final class AppModel {
             if wantsHistory {
                 do {
                     scanner.history = try UsageHistory.read()
-                    status = .reading(scanner.history.count)
+                    status = .reading
                 } catch UsageHistory.Failure.noAccess {
                     status = .noAccess
                 } catch {
@@ -279,11 +307,12 @@ final class AppModel {
             }
             return (scanner.scan(), status)
         }.value
-        apps = found.filter { $0.url != Bundle.main.bundleURL }
+        apps = found.filter { !$0.isCull }
         Icons.keep(Set(apps.map(\.url)))
         historyStatus = status
         selection.formIntersection(apps.map(\.id))
         isScanning = false
+        if mode == .security { startSecurityCheck() }
         let took = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds], width: .abbreviated))
         log(.scan, "\(apps.count) apps in \(took), Screen Time history \(historyState)")
     }
@@ -390,7 +419,8 @@ final class AppModel {
         self.apps = apps
         receipts = []
         lastRemoval = nil
-        cache = SecurityCache()
+        checks = [:]
+        checkedAt = nil
         usesHistory = false
         historyStatus = .off
         nudgeEnabled = false

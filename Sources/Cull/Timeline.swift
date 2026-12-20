@@ -19,13 +19,13 @@ struct Timeline: View {
     var body: some View {
         GeometryReader { proxy in
             let plot = CGRect(x: 20, y: 52, width: proxy.size.width - 64, height: proxy.size.height - 96)
-            let placed = dust.place(model.apps, in: plot)
+            let placed = dust.place(model.timelineApps, in: plot)
             let cut = plot.minX + TimeScale.position(days: model.filter.days) * plot.width
             ZStack(alignment: .topLeading) {
                 ground(cut: model.mode == .unused ? cut : nil, plot: plot)
                 DustCanvas(
                     dust: dust, animates: model.animates,
-                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.apps.map(\.id)),
+                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.timelineApps.map(\.id)),
                     emphasis: model.emphasis, target: model.crumble)
                 ForEach(placed) { marks(for: $0) }
                 axis(plot: plot, height: proxy.size.height)
@@ -42,7 +42,7 @@ struct Timeline: View {
                 guard let app = dust.app(at: tap.location) else { return }
                 if model.mode == .unused {
                     model.toggle(app)
-                } else if model.advisory(for: app) != nil {
+                } else {
                     model.detail = app
                 }
             })
@@ -70,16 +70,17 @@ struct Timeline: View {
         }
     }
 
-    /// Rings and badges over an icon: marked for removal, under the pointer, or known vulnerable.
+    /// Rings and badges over an icon: marked for removal, under the pointer, or flagged for review.
     @ViewBuilder
     private func marks(for item: Placed) -> some View {
         let side = item.rect.width
         let outline = RoundedRectangle(cornerRadius: side * 0.21)
-        let isMarked = model.mode == .unused && model.selection.contains(item.id)
-        let advisory = model.mode == .security ? model.advisory(for: item.app) : nil
-        if isMarked || advisory != nil || model.hovered == item.id {
+        let isMarked = model.mode == .unused && model.isSelected(item.app)
+        let check = model.mode == .security ? model.trust(for: item.app) : nil
+        let warning = check?.needsReview == true ? check : nil
+        if isMarked || warning != nil || model.hovered == item.id {
             outline
-                .strokeBorder(advisory?.worst.color ?? .white.opacity(isMarked ? 1 : 0.6), lineWidth: isMarked || advisory != nil ? 2 : 1.5)
+                .strokeBorder(warning?.tint ?? .white.opacity(isMarked ? 1 : 0.6), lineWidth: isMarked || warning != nil ? 2 : 1.5)
                 .frame(width: side * 0.92, height: side * 0.92)
                 .overlay(alignment: .topTrailing) {
                     if isMarked {
@@ -89,13 +90,12 @@ struct Timeline: View {
                             .frame(width: 16, height: 16)
                             .background(.white, in: .circle)
                             .offset(x: 6, y: -6)
-                    } else if let advisory {
-                        Text("\(advisory.vulnerabilities.count)")
-                            .font(.geist(10, .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 17, minHeight: 17)
-                            .background(advisory.worst.color, in: .capsule)
+                    } else if let warning {
+                        Image(systemName: "exclamationmark")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: 17, height: 17)
+                            .background(warning.tint, in: .circle)
                             .offset(x: 7, y: -7)
                     }
                 }

@@ -30,9 +30,9 @@ for it exists.
 - [ ] **Reminder, end to end.** Turn it on, run the job once by hand
       (`launchctl kickstart gui/$(id -u)/dev.melkey.Cull.nudge`), see the notification, turn it
       off, and check the launchd job is gone.
-- [ ] **A full security check.** Only one or two apps have been looked up so far. "Check now" in
-      the Security view sends the product names of about 50 of your apps to nvd.nist.gov and takes
-      a few minutes; then read the results for wrong matches.
+- [ ] **A full security check.** Open Security offline and check the results for an App Store app,
+      a downloaded app and a local build. Run it again and confirm each copy keeps its own
+      signing history.
 - [ ] **The launch that sometimes does nothing.** Still unexplained. What is known: both misses
       came from `open build/Cull.app` straight after the bundle had been deleted, rebuilt and
       re-signed, no process existed six seconds later, a second `open` worked, and macOS wrote no

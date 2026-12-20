@@ -32,7 +32,7 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
     public let bundleName: String?
     public let bundleID: String?
     public let version: String?
-    public let size: Int64
+    public fileprivate(set) var size: Int64
     public let usage: Usage
     /// When the bundle arrived on this Mac, as far as the file system can tell.
     public let installed: Date?
@@ -73,5 +73,34 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
 
     public func idleDays(now: Date = .now) -> Int {
         max(0, Int(now.timeIntervalSince(idleSince) / 86_400))
+    }
+}
+
+/// One icon per app. A summary is for display only. Removal always uses the original paths.
+public struct AppInventory: Sendable {
+    public let apps: [AppInfo]
+    public let copies: [URL: [AppInfo]]
+    public var historyCount: Int { apps.filter { $0.recentUse != nil }.count }
+
+    public init(_ installed: [AppInfo]) {
+        // A name or icon alone can't tell us whether two apps are related.
+        let groups = Dictionary(grouping: installed) { $0.bundleID?.lowercased() ?? "" }
+        var seen: Set<String> = []
+        var copies: [URL: [AppInfo]] = [:]
+        apps = installed.compactMap { app in
+            guard let id = app.bundleID?.lowercased(), !id.isEmpty, let group = groups[id], group.count > 1 else { return app }
+            guard seen.insert(id).inserted else { return nil }
+            // A running or recently used copy keeps the whole app out of the unused list.
+            let ordered = group.sorted {
+                if $0.idleSince != $1.idleSince { return $0.idleSince > $1.idleSince }
+                if $0.name.count != $1.name.count { return $0.name.count < $1.name.count }
+                return $0.url.path < $1.url.path
+            }
+            var summary = ordered[0]
+            summary.size = ordered.reduce(0) { $0 + $1.size }
+            copies[summary.id] = ordered
+            return summary
+        }
+        self.copies = copies
     }
 }

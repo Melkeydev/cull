@@ -12,6 +12,7 @@ struct OptionPanel: View {
     /// Only the switch and where it stands, for the tour, which says the rest in its own words.
     var isInline = false
     @State private var isWorking = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if isInline {
@@ -38,7 +39,7 @@ struct OptionPanel: View {
                     isWorking = false
                 }
             })) {
-                Text(option == .screenTime ? "Screen Time history" : "Monthly reminder")
+                Text(option == .screenTime ? "Use Screen Time" : "Monthly reminder")
                     .font(.label)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -62,7 +63,7 @@ struct OptionPanel: View {
     private var explanation: String {
         switch option {
         case .screenTime:
-            "Reads the Mac's own usage log, so apps that open at login count as used and each app shows the time you spent in it. macOS only allows this with Full Disk Access."
+            "Cull uses the last few weeks of activity on this Mac to keep recently used apps out of the unused list. Requires Full Disk Access."
         case .reminder:
             "On the 1st of each month, one notification if apps have gone unused for \(Nudge.idleLabel). Nothing runs in between."
         }
@@ -76,7 +77,26 @@ struct OptionPanel: View {
         case .screenTime:
             switch model.historyStatus {
             case .off: EmptyView()
-            case .reading(let count): note("On. The log covers \(count) apps over the last few weeks.")
+            case .reading:
+                let matched = model.inventory.historyCount
+                if matched == 0 {
+                    note("No recent Screen Time records match your apps.")
+                } else {
+                    note("Recent usage recorded for \(matched) of \(model.inventory.apps.count) apps.")
+                    if !isInline {
+                        Button("Show all apps, most recent first") {
+                            model.mode = .unused
+                            model.filter = .all
+                            model.sort = .lastUsed
+                            model.ascending = false
+                            model.search = ""
+                            dismiss()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.geist(12, .semibold))
+                        .foregroundStyle(Theme.emberSolid)
+                    }
+                }
             case .unreadable: note("The usage log could not be read on this version of macOS.")
             case .noAccess:
                 note("Waiting for Full Disk Access. Add Cull there, then reopen it.")

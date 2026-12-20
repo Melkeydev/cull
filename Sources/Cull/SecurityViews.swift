@@ -1,48 +1,121 @@
 import CullCore
 import SwiftUI
 
-/// The security view's list: apps with known vulnerabilities, worst first, then the ones that
-/// came back clear.
+extension TrustCheck {
+    func displayLabel(grouped: Bool) -> String {
+        if grouped && !needsReview { return "All signed" }
+        return signature == .adHoc ? "No signer ID" : label
+    }
+
+    var tint: Color {
+        if changed || signature == .invalid { return Color(hex: 0xFF7288) }
+        if needsReview { return Theme.emberSolid }
+        return Color(hex: 0x77D6B3)
+    }
+
+    var signatureText: String {
+        switch signature {
+        case .apple: "Valid · Apple"
+        case .appStore: "Valid · Mac App Store"
+        case .developerID: "Valid · Developer ID"
+        case .development: "Valid · Development"
+        case .adHoc: "Valid · Ad hoc"
+        case .unsigned: "No signature"
+        case .unverified: "Intact · Unverified signer"
+        case .invalid: "Invalid"
+        case .unavailable: "Couldn’t verify"
+        }
+    }
+
+    var explanation: String {
+        if changed { return "The signing team changed. Check with the developer to confirm the change was expected." }
+        switch signature {
+        case .apple: return "Apple signed this app."
+        case .appStore: return "Apple signed this App Store copy. The team ID identifies its developer."
+        case .developerID:
+            return notarized ? "macOS confirmed Apple’s notarization using local records."
+                : "The signature is valid. This Mac has no local confirmation of notarization."
+        case .development: return "This app uses a development certificate. Make sure you expected a test build."
+        case .adHoc: return "The files match their signature, but it doesn’t identify a developer. This is common for local builds."
+        case .unsigned: return "There’s no signature to identify the developer. Check where you got this app before opening it."
+        case .unverified: return "Cull couldn’t verify the developer’s identity. Check where you got this app."
+        case .invalid: return "The app failed signature validation. Get a fresh copy from the developer before opening it."
+        case .unavailable: return "macOS couldn’t complete this check. Make sure the app is still installed and readable."
+        }
+    }
+}
+
+private struct TrustLabel: View {
+    let result: TrustCheck
+    var grouped = false
+
+    var body: some View {
+        Text(result.displayLabel(grouped: grouped))
+            .font(.geist(12, .semibold))
+            .foregroundStyle(result.tint)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(result.tint.opacity(0.12), in: .capsule)
+            .fixedSize()
+    }
+}
+
 struct SecurityList: View {
     let model: AppModel
 
     var body: some View {
-        let vulnerable = model.vulnerable
-        let clear = model.clearApps
-        let failed = model.apps.filter { model.securityFailed.contains($0.url) }
+        let sorted = model.inventory.apps.sorted { a, b in
+            // Keep the rows still while results arrive.
+            if !model.checking {
+                let first = model.trust(for: a)?.reviewPriority ?? 0
+                let second = model.trust(for: b)?.reviewPriority ?? 0
+                if first != second { return first > second }
+            }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
         VStack(spacing: 0) {
             HStack {
-                Text("Known vulnerabilities").font(.label)
+                Text("App signatures").font(.label)
                 Spacer()
-                if let checkedAt = model.cache.checkedAt {
-                    Text("Checked \(checkedAt.formatted(.relative(presentation: .named)))")
-                        .font(.small)
-                        .foregroundStyle(Theme.secondary)
-                }
+                Label("On this Mac", systemImage: "lock.fill").font(.small).foregroundStyle(Theme.secondary)
             }
             .padding(.horizontal, 14)
             .frame(height: 46)
-            Hairline()
+            if model.checking {
+                ProgressView(value: Double(model.checks.count), total: Double(max(1, model.apps.count)))
+                    .tint(Theme.emberSolid).accessibilityLabel("Signature checks")
+            } else { Hairline() }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if vulnerable.isEmpty && clear.isEmpty && failed.isEmpty {
-                        explanation
+                LazyVStack(spacing: 0) {
+                    if sorted.isEmpty {
+                        Text(model.isScanning ? "Finding apps…" : "No apps to check.")
+                            .font(.body).foregroundStyle(Theme.secondary).padding()
                     }
-                    ForEach(vulnerable) { app in
-                        if let advisory = model.advisory(for: app) {
-                            VulnerableRow(app: app, advisory: advisory, isHovered: model.hovered == app.id) {
-                                model.detail = app
+                    ForEach(sorted) { app in
+                        let result = model.trust(for: app)
+                        Button { model.detail = app } label: {
+                            HStack(spacing: 10) {
+                                AppIcon(url: app.url, size: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.name).font(.label).lineLimit(1)
+                                    Text(subtitle(app, result)).font(.small).foregroundStyle(Theme.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                                if let result {
+                                    TrustLabel(result: result, grouped: model.inventory.copies[app.id] != nil)
+                                } else {
+                                    Text(model.checking ? "Checking…" : "Not checked").font(.small).foregroundStyle(Theme.secondary)
+                                }
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.secondary)
                             }
-                            .onHover { model.hovered = $0 ? app.id : nil }
+                            .padding(.horizontal, 14)
+                            .frame(height: 54)
+                            .background(model.hovered == app.id ? Theme.hover : .clear)
+                            .contentShape(.rect)
                         }
-                    }
-                    if !failed.isEmpty {
-                        heading("Could not be checked, try again")
-                        ForEach(failed) { quietRow($0, note: "Lookup failed", tint: Theme.unchecked) }
-                    }
-                    if !clear.isEmpty {
-                        heading("Nothing known against these")
-                        ForEach(clear) { quietRow($0, note: "Clear", tint: Theme.allClear) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Show signing details")
+                        .onHover { model.hovered = $0 ? app.id : nil }
                     }
                 }
             }
@@ -50,166 +123,94 @@ struct SecurityList: View {
         .panel()
     }
 
-    private var explanation: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(model.securityProgress == nil ? "Not checked yet" : "Checking")
-                .font(.label)
-            Text("Cull compares the version of each app it recognises with the public record of security flaws, and tells you which ones to update.")
-            Text("Only product names go to nvd.nist.gov. Versions are compared on this Mac.")
-        }
-        .font(.body)
-        .foregroundStyle(Theme.secondary)
-        .padding(14)
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title)
-            .font(.small)
-            .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-    }
-
-    private func quietRow(_ app: AppInfo, note: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            AppIcon(url: app.url, size: 22)
-            Text(app.name).font(.body).lineLimit(1)
-            Text(app.version ?? "").font(.geistMono(11)).foregroundStyle(Theme.secondary).lineLimit(1)
-            Spacer(minLength: 8)
-            Circle().fill(tint).frame(width: 8, height: 8)
-            Text(note).font(.small).foregroundStyle(Theme.secondary)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 36)
-        .background(model.hovered == app.id ? Theme.hover : .clear)
-        .onHover { model.hovered = $0 ? app.id : nil }
+    private func subtitle(_ app: AppInfo, _ result: TrustCheck?) -> String {
+        if let copies = model.inventory.copies[app.id] { return "\(copies.count) copies · View each signature" }
+        if let signer = result?.signer { return signer.name }
+        return app.version.map { "Version \($0)" } ?? app.url.lastPathComponent
     }
 }
 
-private struct VulnerableRow: View {
+struct TrustSheet: View {
+    let model: AppModel
     let app: AppInfo
-    let advisory: Advisory
-    let isHovered: Bool
-    let open: () -> Void
-
-    var body: some View {
-        let count = advisory.vulnerabilities.count
-        Button(action: open) {
-            HStack(spacing: 10) {
-                AppIcon(url: app.url, size: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.name).font(.label).lineLimit(1)
-                    Text(advisory.fixedIn.map { "Update to \($0) or later" } ?? "Update to the latest version")
-                        .font(.small)
-                        .foregroundStyle(Theme.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 3) {
-                    SeverityPill(severity: advisory.worst)
-                    Text(count == 1 ? "1 known" : "\(count) known")
-                        .font(.geistMono(11))
-                        .foregroundStyle(Theme.secondary)
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 58)
-            .background(isHovered ? Theme.hover : .clear)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows the vulnerabilities")
-    }
-}
-
-struct SeverityPill: View {
-    let severity: Severity
-
-    var body: some View {
-        Text(severity.label)
-            .font(.geist(11, .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .frame(height: 18)
-            .background(severity.color, in: .capsule)
-    }
-}
-
-/// Everything known against one app: what to do first, then the evidence.
-struct AdvisorySheet: View {
-    let app: AppInfo
-    let advisory: Advisory
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let count = advisory.vulnerabilities.count
+        let copies = (model.inventory.copies[app.id] ?? [app]).sorted {
+            (model.checks[$0.id]?.reviewPriority ?? 0) > (model.checks[$1.id]?.reviewPriority ?? 0)
+        }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                AppIcon(url: app.url, size: 44)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(advisory.fixedIn.map { "Update \(app.name) to \($0) or later" } ?? "Update \(app.name) to the latest version")
-                        .font(.heading)
-                        .tracking(-0.4)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Version \(app.version ?? "unknown") is installed. \(count == 1 ? "1 known vulnerability affects" : "\(count) known vulnerabilities affect") it.")
-                        .font(.body)
-                        .foregroundStyle(Theme.secondary)
+            HStack(spacing: 12) {
+                AppIcon(url: app.url, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(app.name).font(.heading).lineLimit(1)
+                    Text(copies.count == 1 ? "Signing details" : "Signing details for \(copies.count) copies")
+                        .font(.body).foregroundStyle(Theme.secondary)
                 }
             }
             .padding(Theme.gutter)
-
             Hairline()
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(advisory.vulnerabilities) { vulnerability in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
-                                SeverityPill(severity: vulnerability.severity)
-                                Link(vulnerability.id, destination: URL(string: "https://nvd.nist.gov/vuln/detail/\(vulnerability.id)")!)
-                                    .font(.geistMono(13))
-                                    .foregroundStyle(Theme.text)
-                                    .underline()
-                                Spacer()
-                                Text(vulnerability.fixedIn.map { "Fixed in \($0)" } ?? "No fixed version listed")
-                                    .font(.small)
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                            Text(vulnerability.summary)
-                                .font(.geist(13))
-                                .foregroundStyle(Theme.secondary)
-                                .lineLimit(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.horizontal, Theme.gutter)
-                        .padding(.vertical, 14)
-                        if vulnerability.id != advisory.vulnerabilities.last?.id { Hairline() }
+                VStack(spacing: 0) {
+                    ForEach(copies) { copy in
+                        details(copy)
+                        if copy.id != copies.last?.id { Hairline() }
                     }
                 }
             }
-
             Hairline()
-            HStack(spacing: 8) {
-                Text("Matched by version against the National Vulnerability Database, which can be late or incomplete.")
-                    .font(.small)
-                    .foregroundStyle(Theme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 16)
-                Button(app.isAppStore ? "Open App Store" : "Open \(app.name)") {
-                    NSWorkspace.shared.open(app.isAppStore ? URL(string: "macappstore://showUpdatesPage")! : app.url)
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .help(app.isAppStore ? "Updates for this app come from the App Store" : "Most apps update from their own menu")
-                Button("Done") { dismiss() }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .keyboardShortcut(.defaultAction)
+            HStack(spacing: 16) {
+                Text("A signature can show whether signed files changed. It can’t guarantee an app is safe.")
+                    .font(.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, Theme.gutter)
             .frame(height: 76)
         }
         .foregroundStyle(Theme.text)
         .background(Theme.background)
-        .frame(width: 640, height: 520)
-        .preferredColorScheme(.dark)
+        .frame(width: 580, height: 480)
+    }
+
+    private func details(_ copy: AppInfo) -> some View {
+        let check = model.checks[copy.id]
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(copy.url.path).font(.small).lineLimit(1).truncationMode(.middle).help(copy.url.path)
+                Spacer()
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([copy.url]) }
+                    .buttonStyle(.plain).font(.small).foregroundStyle(Theme.emberSolid)
+            }
+            if let check {
+                HStack(alignment: .top, spacing: 12) {
+                    TrustLabel(result: check)
+                    Text(check.explanation).font(.body).fixedSize(horizontal: false, vertical: true)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 7) {
+                    field("Signature", check.signatureText)
+                    field("Signed by", check.signer?.name ?? "No verified identity")
+                    if let signer = check.signer, check.signature != .apple { field("Team ID", signer.team) }
+                    field("Notarization", check.notarizationText)
+                    if let previous = check.previous {
+                        field("Previous signer", previous.team == check.signer?.team ? "Same signing team" : "\(previous.name) · \(previous.team)")
+                    } else if check.signer != nil {
+                        field("Previous signer", "First verified signature at this location")
+                    }
+                    if let error = check.error, check.signature != .unsigned { field("macOS", error) }
+                }
+                .font(.geist(13)).textSelection(.enabled)
+            } else {
+                Text(model.checking ? "Waiting for this signature…" : "This copy hasn’t been checked.").font(.body)
+            }
+        }
+        .padding(Theme.gutter)
+    }
+
+    private func field(_ name: String, _ value: String) -> some View {
+        GridRow(alignment: .firstTextBaseline) {
+            Text(name).foregroundStyle(Theme.secondary)
+            Text(value).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
