@@ -30,6 +30,15 @@ moves each app and its leftover files to the Trash.
 - **It is small and quick.** Under 9 MB, no dependencies, and it lists your apps in about a tenth of a second.
 - **It keeps to itself.** Nothing leaves your Mac unless you ask for the security check.
 
+## Security demo
+
+**Preview** · See how Cull checks signatures offline and flags an app signed by a different
+team. This demo uses sample apps. The current 0.1.3 beta still uses the optional online lookup.
+
+[![Cull checks 32 sample apps and shows the current and previous signer of Fathom Browser](docs/security.gif)](https://raw.githubusercontent.com/Melkeydev/cull/main/docs/Cull-Security.mp4)
+
+[Download the 12-second demo (1080p MP4)](https://raw.githubusercontent.com/Melkeydev/cull/main/docs/Cull-Security.mp4)
+
 ## Install
 
 Cull runs on macOS 14 or newer, on Apple silicon and Intel. Nothing needs compiling.
