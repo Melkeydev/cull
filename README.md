@@ -28,7 +28,7 @@ moves each app and its leftover files to the Trash.
 - **It takes the leftovers too.** Preferences, caches, containers and saved state, matched exactly.
 - **Everything can be undone.** One click puts an app and all its files back where they were.
 - **It is small and quick.** Under 9 MB, no dependencies, and it lists your apps in about a tenth of a second.
-- **It keeps to itself.** Nothing leaves your Mac unless you ask for the security check.
+- **It works offline.** Even the security check runs on your Mac.
 
 ## Install
 
@@ -115,7 +115,7 @@ every piece came from, so Undo restores the app and all of its files until you e
 |---|---|---|
 | **Screen Time history** | Reads the Mac's own usage log, so apps that open at login count as used. Needs Full Disk Access. | Off |
 | **Monthly reminder** | One notification on the 1st of the month if apps have gone unused for six months. | Off |
-| **Security check** | Compares your installed versions with the US National Vulnerability Database and names the version to update to. | Runs only when you press Check |
+| **Security check** | Shows who signed each app, checks its signature and flags changes in the signing team. | Starts when you open Security |
 | **Activity log** | Writes what Cull did, path by path, to a text file on your Mac. | On, with a switch |
 
 <img src="docs/log.png" width="400" alt="The activity log panel, with its switch">
@@ -158,8 +158,7 @@ the [Benchmark workflow](.github/workflows/bench.yml) installs them all on a fre
 ## Privacy
 
 - Cull has no account, no analytics and no update check.
-- The only network request is the security check. It runs when you press Check and sends the
-  product names of the apps it can look up, without their versions, to nvd.nist.gov.
+- Security keeps the last verified signer for each app path on your Mac. Cull never uploads your app list.
 - The activity log is a file on your Mac that only your account can read. Turn it off or clear it
   from Log in the top bar.
 
@@ -170,6 +169,7 @@ swift test                                             # core tests, in throwawa
 build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores an app it makes itself
 build/Cull.app/Contents/MacOS/Cull --list              # the scan as text
 build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # what removing an app would move
+build/Cull.app/Contents/MacOS/Cull --security Cull     # check signatures without updating history
 build/Cull.app/Contents/MacOS/Cull --snapshot shots    # draws every screen to PNG files
 ./scripts/bench.sh                                     # Cull's own timings on this Mac
 ```

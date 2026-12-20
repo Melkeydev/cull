@@ -50,7 +50,7 @@ enum Snapshot {
             model.sort(by: .lastUsed)
 
             // From here on the screens need state that only comes from acting, so it is made up:
-            // a removal that can be undone, and findings for the first few apps the database covers.
+            // a removal that can be undone, and example signing results for the demo apps.
             model.filter = .halfYear
             model.selection = []
             let sample = Receipt(appName: "Sample App", bytes: 1_240_000_000, items: [])
@@ -75,25 +75,23 @@ enum Snapshot {
 
             model.mode = .security
             await draw(ContentView(model: model), window, to: folder.appending(path: "security-empty.png"))
-            let severities: [Severity] = [.critical, .high, .medium, .low]
-            for (index, app) in model.checkable.enumerated() {
-                guard let key = SecurityCache.key(app) else { continue }
-                if index < severities.count {
-                    model.cache.advisories[key] = Advisory(vulnerabilities: (0...index).map {
-                        Vulnerability(
-                            id: "CVE-2026-\(41250 + $0)", severity: severities[max(0, index - $0)],
-                            summary: "Sample text standing in for the database's description of the flaw, which usually runs to a sentence or two about what an attacker can do and how.",
-                            fixedIn: index == 2 ? nil : "9.\($0).1")
-                    })
-                } else if index < 16 {
-                    model.cache.clear.insert(key)
+            if isDemo {
+                let studio = SigningIdentity(team: "DEMO123456", name: "Example Studio")
+                let old = SigningIdentity(team: "DEMO456789", name: "Sample Software")
+                for (index, app) in model.apps.enumerated() {
+                    model.checks[app.id] = switch index {
+                    case 0: TrustCheck(.developerID, signer: studio, previous: old, notarized: true)
+                    case 1: TrustCheck(.adHoc)
+                    case 2: TrustCheck(.unsigned)
+                    default: TrustCheck(.developerID, signer: studio, notarized: index.isMultiple(of: 2))
+                    }
                 }
-            }
-            model.cache.checkedAt = .now.addingTimeInterval(-2 * 86_400)
-            await draw(ContentView(model: model), window, to: folder.appending(path: "security.png"))
-            if let app = model.vulnerable.dropFirst().first, let advisory = model.advisory(for: app) {
-                await draw(AdvisorySheet(app: app, advisory: advisory), CGSize(width: 640, height: 520),
-                           titleBar: false, to: folder.appending(path: "advisory.png"))
+                model.checkedAt = .now
+                await draw(ContentView(model: model), window, to: folder.appending(path: "security.png"))
+                if let app = model.apps.first {
+                    await draw(TrustSheet(model: model, app: app), CGSize(width: 580, height: 480),
+                               titleBar: false, to: folder.appending(path: "signer.png"))
+                }
             }
             exit(0)
         }

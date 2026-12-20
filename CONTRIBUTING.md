@@ -34,8 +34,7 @@ and should stay narrower than the finder, not equal to it.
 - Text in the interface says plainly what a control does. No jargon the code uses internally.
 - The app stays small and quick. `./scripts/bench.sh` prints the figures; a change that slows the
   scan or grows the app should say so and why it is worth it.
-- Nothing leaves the Mac unless the person asked for it. The security check is the only network
-  request, and it sends product names only.
+- Keep scans and signature checks offline. App names, paths and signing history stay on the Mac.
 
 ## Reporting a bug
 

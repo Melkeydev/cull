@@ -105,7 +105,7 @@ struct CandidateList: View {
                 LazyVStack(spacing: 0) {
                     ForEach(model.visible) { app in
                         Row(
-                            app: app, advisory: model.advisory(for: app),
+                            app: app, trust: model.trust(for: app),
                             copyCount: model.inventory.copies[app.id]?.count ?? 1,
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
                             toggle: { model.toggle(app) }, showDetails: { model.detail = app }
@@ -146,14 +146,14 @@ struct CandidateList: View {
 
     private struct Row: View {
         let app: AppInfo
-        let advisory: Advisory?
+        let trust: TrustCheck?
         let copyCount: Int
         let isSelected: Bool
         let isHovered: Bool
         let toggle: () -> Void
         let showDetails: () -> Void
 
-        private static let badgeColumn: CGFloat = 60
+        private static let badgeColumn: CGFloat = 40
         private static let inset: CGFloat = 14
 
         var body: some View {
@@ -189,7 +189,7 @@ struct CandidateList: View {
                         .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.trailing, advisory == nil ? 0 : Self.badgeColumn)
+                    .padding(.trailing, trust?.needsReview == true ? Self.badgeColumn : 0)
                     Text(app.lastUsedText())
                         .font(.geist(13))
                         .lineLimit(1)
@@ -212,26 +212,22 @@ struct CandidateList: View {
             }
             // Keep the warning separate from the button that selects an app for removal.
             .overlay(alignment: .trailing) {
-                if let advisory {
-                    let count = advisory.vulnerabilities.count
-                    let title = count == 1 ? "1 security warning for \(app.name)" : "\(count) security warnings for \(app.name)"
+                if let trust, trust.needsReview {
+                    let title = "\(app.name) · \(trust.displayLabel(grouped: copyCount > 1))"
                     Button(action: showDetails) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "exclamationmark.shield.fill")
-                            Text(count > 99 ? "99+" : "\(count)")
-                        }
-                        .font(.geist(12, .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 24)
-                        .background(advisory.worst.color, in: .capsule)
-                        .frame(width: Self.badgeColumn)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(.rect)
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(trust.tint)
+                            .frame(width: 26, height: 26)
+                            .background(trust.tint.opacity(0.13), in: .circle)
+                            .frame(width: Self.badgeColumn)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(title)
-                    .accessibilityHint("Shows security details")
-                    .help("Show details for \(title)")
+                    .accessibilityHint("Shows signing details")
+                    .help(title)
                     .padding(.trailing, Self.inset + CandidateList.sizeWidth + CandidateList.lastUsedWidth)
                 }
             }

@@ -32,4 +32,4 @@ macOS you were on.
 - Any way to make Cull move, restore or overwrite a path outside the Applications folders and the
   Library folders it cleans, for example through a crafted app bundle, file name or receipt.
 - Any way for another program to have Cull act with more privilege than that program has.
-- Anything Cull sends off the Mac beyond the product names in a security check.
+- Any app information Cull sends off the Mac.

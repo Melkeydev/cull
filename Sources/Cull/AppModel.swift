@@ -35,7 +35,6 @@ enum SortKey {
 enum Preference {
     static let history = "usesHistory"
     static let nudge = "monthlyReminder"
-    static let securityConsent = "securityConsent"
     static let welcomed = "hasSeenTour"
     static let log = "keepsLog"
 
@@ -94,7 +93,7 @@ final class AppModel {
     }
     private(set) var inventory = AppInventory([])
     var inspectingCopies: AppInfo?
-    var timelineApps: [AppInfo] { mode == .unused ? inventory.apps : apps }
+    var timelineApps: [AppInfo] { inventory.apps }
     var mode = Mode.unused
     /// False when the screens are being drawn to image files, where nothing can move.
     var animates = true
@@ -133,13 +132,9 @@ final class AppModel {
     private(set) var logEntries: [ActivityLog.Entry] = []
 
     // Security
-    var cache = SecurityCache.load()
-    var securityFailed: Set<URL> = []
-    /// How many apps the running check has finished; nil when no check is running.
-    var securityProgress: Int?
-    var securityTotal = 0
-    var isAskingConsent = false
-    /// The app whose vulnerabilities are open in a sheet.
+    var checks: [URL: TrustCheck] = [:]
+    var checkedAt: Date?
+    var historyProblem: String?
     var detail: AppInfo?
     var securityTask: Task<Void, Never>?
 
@@ -179,7 +174,7 @@ final class AppModel {
     }
 
     /// The headline figure. Unused: what the idle apps take up, as ("13", "GB"). Security: how
-    /// many apps have a known vulnerability.
+    /// many apps need review.
     var heroFigure: (value: String, unit: String) {
         guard mode == .unused else { return securityFigure }
         let parts = idle.reduce(0) { $0 + $1.size }.fileSize.split(separator: " ")
@@ -219,7 +214,9 @@ final class AppModel {
         if hovered == app.id { return 1 }
         switch mode {
         case .unused: return isCandidate(app) || isSelected(app) ? 1 : 0.5
-        case .security: return advisory(for: app) != nil ? 1 : isChecked(app) ? 0.7 : 0.32
+        case .security:
+            guard let result = trust(for: app) else { return 0.45 }
+            return result.needsReview ? 1 : 0.7
         }
     }
 
@@ -230,9 +227,7 @@ final class AppModel {
             return "\(copies.count) copies · \(app.size.fileSize)"
         }
         if let place = app.place { parts.append("in \(place)") }
-        if let advisory = advisory(for: app) {
-            parts.append("\(advisory.vulnerabilities.count) known \(advisory.vulnerabilities.count == 1 ? "flaw" : "flaws")")
-        }
+        if let check = trust(for: app) { parts.append(check.displayLabel(grouped: inventory.copies[app.id] != nil)) }
         return parts.joined(separator: " · ")
     }
 
@@ -290,6 +285,10 @@ final class AppModel {
     }
 
     func scan() async {
+        stopSecurityCheck()
+        checks = [:]
+        checkedAt = nil
+        historyProblem = nil
         isScanning = true
         let started = ContinuousClock.now
         let wantsHistory = usesHistory
@@ -313,6 +312,7 @@ final class AppModel {
         historyStatus = status
         selection.formIntersection(apps.map(\.id))
         isScanning = false
+        if mode == .security { startSecurityCheck() }
         let took = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds], width: .abbreviated))
         log(.scan, "\(apps.count) apps in \(took), Screen Time history \(historyState)")
     }
@@ -419,7 +419,8 @@ final class AppModel {
         self.apps = apps
         receipts = []
         lastRemoval = nil
-        cache = SecurityCache()
+        checks = [:]
+        checkedAt = nil
         usesHistory = false
         historyStatus = .off
         nudgeEnabled = false

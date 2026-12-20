@@ -68,29 +68,16 @@ enum Main {
         }
     }
 
-    /// `Cull --security [Name…]`: looks the named apps, or every app the database covers, up
-    /// against known vulnerabilities. Sends product names to nvd.nist.gov; changes nothing.
+    /// Read-only local verification. Only the window records a new signing history.
     static func printSecurity(for names: Set<String>) async {
-        let apps = AppScanner().scan()
-        let targets = SecurityScanner.checkable(apps).filter { names.isEmpty || names.contains($0.name.lowercased()) }
-        print("Checking \(targets.count) of \(apps.count) apps against nvd.nist.gov")
-        let report = await SecurityScanner().scan(targets)
-        for app in targets {
-            let title = "\(pad(app.name, 22)) \(pad(app.version ?? "", 16))"
-            guard report.checked.contains(app.url) else {
-                print("\(title) lookup failed")
-                continue
-            }
-            guard let advisory = report.advisories[app.url] else {
-                print("\(title) no known vulnerabilities")
-                continue
-            }
-            let fix = advisory.fixedIn.map { ", update to \($0) or later" } ?? ""
-            print("\(title) \(advisory.vulnerabilities.count) known, worst \(advisory.worst.label.lowercased())\(fix)")
-            for vulnerability in advisory.vulnerabilities.prefix(8) {
-                let fixed = vulnerability.fixedIn.map { "fixed in \($0)" } ?? "no fix listed"
-                print("    \(pad(vulnerability.id, 16)) \(pad(vulnerability.severity.label, 9)) \(fixed)")
-            }
+        let apps = AppScanner().scan().filter { names.isEmpty || names.contains($0.name.lowercased()) }
+        let history = (try? SigningHistory.load()) ?? SigningHistory()
+        await TrustScanner.scan(apps, history: history) { url, check in
+            print("\(url.path)  \(check.label)")
+            if let signer = check.signer { print("    \(signer.name) · \(signer.team)") }
+            if let previous = check.previous, check.changed { print("    Previously \(previous.name) · \(previous.team)") }
+            print("    Notarization  \(check.notarizationText)")
+            if let error = check.error { print("    \(error)") }
         }
     }
 

@@ -74,15 +74,16 @@ Trash is emptied.
 
 ## Security check
 
-The Security view compares installed versions with the US National Vulnerability Database and
-names the version to update to. It runs only when asked. Only product names are sent to
-nvd.nist.gov; versions are compared on the Mac. Results are kept in
-`~/Library/Application Support/Cull/security.json`.
+Open **Security** to check each app’s signature on your Mac. Cull asks macOS to verify the
+signed files and identify the signer without launching the app or contacting a service.
+Click an app to see the details for each copy. **Unconfirmed offline** means macOS couldn’t
+confirm notarization from local records. The app may still be notarized.
 
-The database knows products by its own names, not bundle identifiers, so coverage is the table in
-`Sources/CullCore/KnownProducts.swift` (about 50 common apps). Apps outside it are shown as not
-checked, never as safe. Without an API key the database allows one lookup every six seconds, so a
-full check takes a few minutes.
+After a completed check, Cull saves the last verified signer for each path in
+`~/Library/Application Support/Cull/signers.json`. **Signer changed** means a different team
+signed the app at that location since the last verified check. A new path starts its own history.
+**Stop** leaves the previous history in place. The command `Cull --security` also leaves it
+unchanged.
 
 ## Monthly reminder
 
@@ -105,11 +106,10 @@ One line per event: the time, the kind, and the details, separated by tabs.
 2026-12-12T17:43:12-0800	moved	/Applications/Sample App.app → /Users/you/.Trash/Sample App.app
 ```
 
-Recorded: Cull opening, each scan, each review of a selection, each removal with every path moved
-and where it went, each undo, anything that failed and why, every switch flipped, each security
-check with the app names whose product names were sent, and each run of the monthly reminder. Not
-recorded: what you point at, select or search for, and the read-only commands under Run. At 1 MB
-the file is set aside as `activity.1.log`, replacing the one before it.
+The log records when Cull opens, scans, reviews, removals with every path moved and where it went,
+undo operations, failures, setting changes, signature check counts and monthly reminders.
+It skips pointer movements, selections, searches and read-only commands. At 1 MB the file is set
+aside as `activity.1.log`, replacing the one before it.
 
 ## Why it is quick
 
@@ -134,8 +134,8 @@ The figures, and how to reproduce them, are in the README's
 - Apps kept inside a Library folder, such as games Steam manages, are not listed.
 - An app outside the Applications folders that has never been opened is not listed, and with
   Spotlight off only the Applications folders are searched.
-- The security check matches by version number alone. A vendor that patches without changing the
-  version, or a database entry with a wrong range, gives a wrong answer.
+- A valid signature and notarization can’t guarantee an app is safe. Cull doesn’t scan for
+  malware or look up known flaws in specific versions.
 
 ## Odds and ends
 
