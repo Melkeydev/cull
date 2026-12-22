@@ -2,6 +2,19 @@ import CullCore
 import SwiftUI
 
 extension AppModel {
+    /// Search affects the list alone. Keep checking all copies and keep every warning on the timeline.
+    func securityResults(matching query: String) -> [AppInfo] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return inventory.apps }
+        let names = Set(inventory.matching(text).map(\.id))
+        return inventory.apps.filter { app in
+            names.contains(app.id) || (inventory.copies[app.id] ?? [app]).contains { copy in
+                guard let signer = checks[copy.id]?.signer else { return false }
+                return signer.name.localizedStandardContains(text) || signer.team.localizedStandardContains(text)
+            }
+        }
+    }
+
     /// A single warning on the timeline opens the details for every copy, including the one flagged.
     func trust(for app: AppInfo) -> TrustCheck? {
         guard let copies = inventory.copies[app.id] else { return checks[app.id] }

@@ -5,6 +5,7 @@ import SwiftUI
 struct CopiesSheet: View {
     let model: AppModel
     let app: AppInfo
+    @Binding var inspectAfterDismiss: URL?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -42,8 +43,19 @@ struct CopiesSheet: View {
                                 .font(.small).foregroundStyle(Theme.secondary)
                             }
                             Spacer(minLength: 4)
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([copy.url]) }
-                                .buttonStyle(.plain).font(.small).foregroundStyle(Theme.emberSolid)
+                            Button("Inspect") {
+                                inspectAfterDismiss = copy.url
+                                dismiss()
+                            }
+                            .buttonStyle(.plain).font(.small).foregroundStyle(Theme.emberSolid)
+                            .accessibilityLabel("Inspect \(copy.url.path)")
+                            .help("Check the signature and size of this copy")
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([copy.url]) } label: {
+                                Image(systemName: "magnifyingglass").frame(width: 26, height: 28).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).font(.small).foregroundStyle(Theme.secondary)
+                            .accessibilityLabel("Show \(copy.url.path) in Finder")
+                            .help("Show in Finder")
                         }
                         .frame(height: 58)
                     }
@@ -61,12 +73,43 @@ struct CopiesSheet: View {
     }
 }
 
-/// The apps past the cut, as a table: a click on a column heading sorts by that column, and a
-/// second click reverses it.
+struct AppSearch: View {
+    let prompt: String
+    @Binding var query: String
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { searchFocused = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+            }
+            .accessibilityLabel(prompt).help("\(prompt) (⌘F)")
+            .buttonStyle(.plain).keyboardShortcut("f")
+            TextField(prompt, text: $query)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .focused($searchFocused)
+                .onExitCommand { query = ""; searchFocused = false }
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+    }
+}
+
+/// The apps past the cut, as a table. Click a heading to sort or again to reverse.
 struct CandidateList: View {
     @Bindable var model: AppModel
     @State private var showingKept = false
-    @FocusState private var searchFocused: Bool
 
     private static let lastUsedWidth: CGFloat = 92
     private static let sizeWidth: CGFloat = 72
@@ -74,28 +117,7 @@ struct CandidateList: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button { searchFocused = true } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.secondary)
-                }
-                .accessibilityLabel("Search all apps").help("Search all apps (⌘F)")
-                .buttonStyle(.plain).keyboardShortcut("f")
-                TextField("Search all apps", text: $model.search)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .focused($searchFocused)
-                    .onExitCommand { model.search = ""; searchFocused = false }
-                if !model.search.isEmpty {
-                    Button {
-                        model.search = ""
-                        searchFocused = true
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
+                AppSearch(prompt: "Search all apps", query: $model.search)
                 if model.isSearching {
                     Text("All apps").font(.small).foregroundStyle(Theme.secondary)
                 } else {

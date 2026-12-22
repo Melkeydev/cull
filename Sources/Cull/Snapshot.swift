@@ -139,6 +139,18 @@ enum Snapshot {
                     await draw(InspectAppSheet(model: model, target: target, reviewAfterDismiss: .constant(nil),
                                                sizes: sizes, check: check), CGSize(width: 580, height: 542),
                                titleBar: false, to: folder.appending(path: "inspect.png"))
+                    let other = AppInfo(url: URL(filePath: "/Applications/Archive/Studio Reel.app"),
+                                        name: app.name, bundleID: app.bundleID, version: "6.1",
+                                        size: 3_500_000_000, usage: .opened(.distantPast))
+                    model.apps.append(other)
+                    await draw(CopiesSheet(model: model, app: app, inspectAfterDismiss: .constant(nil)),
+                               CGSize(width: 620, height: 285), titleBar: false, to: folder.appending(path: "copies.png"))
+                    model.setKept(true, for: other)
+                    await draw(InspectAppSheet(model: model, target: target, reviewAfterDismiss: .constant(nil),
+                                               sizes: AppSizes(bundle: app.size), check: check),
+                               CGSize(width: 580, height: 542), titleBar: false, to: folder.appending(path: "inspect-kept.png"))
+                    model.setKept(false, for: other)
+                    model.apps.removeLast()
                 }
                 model.checkedAt = .now
                 await draw(ContentView(model: model), window, to: folder.appending(path: "security.png"))
