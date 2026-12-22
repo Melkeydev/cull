@@ -436,7 +436,9 @@ final class AppModel {
             await scan()
             return
         }
-        let report = await Remover(policy: policy).remove(plan.requests)
+        let report = await Remover(policy: policy).remove(plan.requests) {
+            await Task.detached { plan.canMoveFiles(afterRemovingApps: AppScanner().scan()) }.value
+        }
         isRemoving = false
         self.plan = nil
 

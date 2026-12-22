@@ -82,16 +82,24 @@ public struct RemovalPlan: Identifiable, Sendable {
     /// Rechecking can only veto a move. Never add a freshly discovered file to a user's plan.
     public func stillMatches(_ installed: [AppInfo], finder: LeftoverFinder = LeftoverFinder()) -> Bool {
         guard !entries.isEmpty else { return false }
-        var targets: [AppInfo] = []
         for entry in entries {
             guard let current = installed.first(where: { $0.url == entry.id }),
                   current.usage != .running, current.bundleID == entry.app.bundleID,
                   current.version == entry.app.version, let identity = entry.identity,
-                  FileIdentity(entry.id) == identity else { return false }
-            targets.append(current)
+                  FileIdentity(entry.id) == identity, AppInspection.metadataMatches(entry.app) else { return false }
         }
+        return filesMatch(installed, finder: finder)
+    }
+
+    /// Finder may have waited at a password prompt. Check ownership again after the apps move.
+    public func canMoveFiles(afterRemovingApps installed: [AppInfo], finder: LeftoverFinder = LeftoverFinder()) -> Bool {
+        guard entries.allSatisfy({ FileIdentity.isAbsent($0.id) }) else { return false }
+        return filesMatch(installed, finder: finder)
+    }
+
+    private func filesMatch(_ installed: [AppInfo], finder: LeftoverFinder) -> Bool {
         if includedCount == 0 { return true }
-        let found = finder.find(for: targets, installed: installed)
+        let found = finder.find(for: entries.map(\.app), installed: installed)
         return entries.allSatisfy { entry in
             let matches = Set(found[entry.id] ?? [])
             return entry.items.allSatisfy { item in

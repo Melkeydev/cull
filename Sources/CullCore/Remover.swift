@@ -35,7 +35,7 @@ public struct RemovalPolicy: Sendable {
             guard let below = Self.components(of: url, below: library), below.count >= 2 else { return false }
             guard !CullBuild.protectedNames.contains(Matcher.stem(url.lastPathComponent.lowercased())) else { return false }
             return directories.contains(below.dropLast().joined(separator: "/"))
-                && !directories.contains(below.joined(separator: "/"))
+                && !directories.contains { $0.caseInsensitiveCompare(below.joined(separator: "/")) == .orderedSame }
         }
     }
 
@@ -128,7 +128,9 @@ public struct Remover: Sendable {
 
     /// Shared data appears under just one app in the review. If any selected bundle stays
     /// behind, keep all the related files, including those listed under another copy.
-    public func remove(_ requests: [RemovalRequest]) async -> RemovalReport {
+    public func remove(
+        _ requests: [RemovalRequest], recheckFiles: @Sendable () async -> Bool = { true }
+    ) async -> RemovalReport {
         var report = RemovalReport()
         let running = runningBundles()
 
@@ -157,7 +159,15 @@ public struct Remover: Sendable {
                     report.failed[url] = "Outside the Library folders Cull cleans."
                 }
             }
-            movedFiles = await trash(leftovers, into: &report)
+            if !leftovers.isEmpty {
+                if await recheckFiles() {
+                    movedFiles = await trash(leftovers, into: &report)
+                } else {
+                    for url in leftovers {
+                        report.failed[url] = "Kept because an app or file changed during removal."
+                    }
+                }
+            }
         } else if requests.contains(where: { !$0.leftovers.isEmpty }),
                   let app = requests.first(where: { report.failed[$0.app] != nil })?.app {
             report.failed[app, default: ""] += " Cull kept all related files in case another app needs them."
