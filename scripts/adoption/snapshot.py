@@ -8,16 +8,26 @@ import subprocess
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlencode
 
 REPO = "Melkeydev/cull"
 OUTPUT = Path(__file__).resolve().parents[2] / "build" / "adoption"
+SEARCHES = (
+    "cull macos in:name,description",
+    "macos app uninstaller in:name,description stars:>=10",
+    "macos cleaner in:name,description stars:>=10",
+)
 
 
 def api(path="", pages=False):
+    return github_get(f"repos/{REPO}{path}", pages)
+
+
+def github_get(endpoint, pages=False):
     command = ["gh", "api", "--hostname", "github.com", "--method", "GET"]
     if pages:
         command += ["--paginate", "--slurp"]
-    command.append(f"repos/{REPO}{path}")
+    command.append(endpoint)
     try:
         response = subprocess.run(
             command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=60,
@@ -25,12 +35,51 @@ def api(path="", pages=False):
     except FileNotFoundError:
         raise SystemExit("Install the GitHub CLI (gh) first.")
     except subprocess.SubprocessError:
-        raise SystemExit(f"GitHub request failed for {path or REPO}. Check gh auth status, "
+        raise SystemExit(f"GitHub request failed for {endpoint}. Check gh auth status, "
                          "network access and repository permissions. Traffic needs push access.")
     return json.loads(response.stdout)
 
 
-def snapshot(now):
+def visibility(repo):
+    # Compare the same queries over time. Keep only our position, never other search results.
+    results = {}
+    for query in SEARCHES:
+        response = github_get("search/repositories?" + urlencode({"q": query, "per_page": 100}))
+        names = [row["full_name"].lower() for row in response["items"]]
+        rank = names.index(REPO.lower()) + 1 if REPO.lower() in names else None
+        results[query] = {"total": response["total_count"], "checked": len(names),
+                          "rank": rank, "partial": response["incomplete_results"]}
+    # A referrer can be a private host. Only keep aggregate readings for two public sites.
+    referrers = {r["referrer"]: [r["count"], r["uniques"]] for r in api("/traffic/popular/referrers")
+                 if r["referrer"] in ("t.co", "github.com")}
+    return {"description": bool(repo.get("description")), "homepage": bool(repo.get("homepage")),
+            "topics": len(repo.get("topics", [])), "searches": results, "referrers": referrers}
+
+
+def visibility_lines(discovery):
+    lines = ["", "Repository description {}   Homepage {}   Topics {}".format(
+        "set" if discovery["description"] else "empty",
+        "set" if discovery["homepage"] else "empty", discovery["topics"])]
+    for query in SEARCHES:
+        result = discovery["searches"][query]
+        if result["partial"]:
+            position = "incomplete response"
+        elif result["rank"]:
+            position = f"position {result['rank']}"
+        elif not result["total"]:
+            position = "no results"
+        else:
+            position = f"absent from first {result['checked']}"
+        lines.append(f"  {query}   {position} ({result['total']} results)")
+    lines.append("GitHub top referrers, rolling 14 days. Visitor counts can overlap.")
+    for source in ("t.co", "github.com"):
+        counts = discovery["referrers"].get(source)
+        summary = f"{counts[0]} views, {counts[1]} visitors" if counts else "outside reported list"
+        lines.append(f"  {source}   {summary}")
+    return lines
+
+
+def snapshot(now, discovery=False):
     repo = api()
     launch = repo["created_at"][:10]
     cutoff = (now.date() - timedelta(days=2)).isoformat()
@@ -48,13 +97,16 @@ def snapshot(now):
             for asset in release["assets"] if asset["name"] == "Cull.zip" and asset["state"] == "uploaded"}
     runs = [run for page in api("/actions/workflows/install.yml/runs?per_page=100", pages=True)
             for run in page["workflow_runs"]]
-    return {
+    reading = {
         "repo": REPO, "utc": now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "launch": launch,
         "stars": repo["stargazers_count"], "zips": zips, "traffic": traffic,
         "ci": {"runs": len(runs), "passed": sum(r["conclusion"] == "success" for r in runs),
                "reruns": sum(r["run_attempt"] - 1 for r in runs),
                "latest_update": max((r["updated_at"] for r in runs), default="none")},
     }
+    if discovery:
+        reading["discovery"] = visibility(repo)
+    return reading
 
 
 def report(current, prior=None):
@@ -82,6 +134,9 @@ def report(current, prior=None):
         if missing:
             lines.append(f"Missing previously listed ZIPs ({len(missing)}).")
     ci = current["ci"]
+    if "discovery" in current:
+        lines.extend(visibility_lines(current["discovery"]))
+        lines.append("")
     lines += [
         f"Install CI has {ci['runs']} visible runs, {ci['passed']} successful, {ci['reruns']} reruns. "
         f"Latest update {ci['latest_update']}.",
@@ -119,7 +174,7 @@ def report(current, prior=None):
     return "\n".join(lines)
 
 
-def run(previous=None):
+def run(previous=None, discovery=False):
     if OUTPUT.parent.is_symlink() or OUTPUT.is_symlink():
         raise SystemExit("Use a local build/adoption directory without symlinks.")
     OUTPUT.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -128,7 +183,7 @@ def run(previous=None):
     if path is not None and not isinstance(prior, dict):
         raise SystemExit("Choose a valid Cull snapshot.")
     now = datetime.now(timezone.utc)
-    current = snapshot(now)
+    current = snapshot(now, discovery=discovery)
     summary = report(current, prior)
     prefix = now.strftime("cull-%Y%m%dT%H%M%S.%fZ-")
     with NamedTemporaryFile("w", dir=OUTPUT, prefix=prefix, suffix=".json", delete=False) as out:
@@ -139,8 +194,10 @@ def run(previous=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, nargs="?", help="prior JSON file (default is latest)")
+    parser.add_argument("--discovery", action="store_true", help="check GitHub search visibility and two referrers")
     try:
-        print(run(parser.parse_args().previous))
+        args = parser.parse_args()
+        print(run(args.previous, args.discovery))
     except OSError:
         raise SystemExit("Cannot read the prior snapshot or save under build/adoption.")
     except (KeyError, ValueError, TypeError, IndexError, AttributeError):
