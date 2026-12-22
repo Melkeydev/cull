@@ -5,13 +5,16 @@
 ```sh
 ./scripts/bundle.sh                                # builds build/Cull.app
 ./scripts/bundle.sh --preview                      # builds build/Cull Preview.app
-swift test                                         # the core, against throwaway folders
+swift test                                         # the core and app workflows
+CULL_UI_TESTS=1 swift test                         # also simulate an AppKit file drop
 build/Cull.app/Contents/MacOS/Cull --selftest      # removal and undo, against a throwaway app
 build/Cull.app/Contents/MacOS/Cull --snapshot out  # draws every screen to PNG files
 ```
 
 Run the ad hoc signed preview with `open "build/Cull Preview.app"`. It has separate preferences,
 logs, undo receipts, signing history and reminders. Cleanup still moves real apps to the Trash.
+The optional UI test needs a Mac with a window server. It uses an offscreen window, a private
+pasteboard and a throwaway app. No mouse control or Accessibility permission is needed.
 
 macOS 14 or newer and the Swift 6 toolchain. There are no dependencies and a change that adds one
 needs a strong reason.
@@ -22,7 +25,7 @@ Cull moves other people's files. Nothing in the tests, the self-test or a script
 move or rewrite something it did not create itself. Tests work in a temporary folder
 (`Tests/CullCoreTests/Sandbox.swift`). The self-test makes its own app, checks that the removal
 plan holds only what it made, and stops if it holds anything else. Commands that look at a real
-Mac (`--list`, `--plan`, `--security`, `--bench`, `--snapshot`) only read.
+Mac (`--list`, `--plan`, `--security`, `--inspect`, `--bench`, `--snapshot`) only read.
 
 ## What a change to removal needs
 
