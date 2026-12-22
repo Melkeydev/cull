@@ -61,11 +61,11 @@ import Testing
         let box = try Sandbox()
         defer { box.cleanUp() }
         let original = AppInfo(url: box.apps.appending(path: "Design.app"), name: "Design",
-                               bundleID: "org.example.design", size: 2_000_000_000)
+                               bundleID: "org.example.design", size: 2_000_000_000, installed: .distantPast)
         let copy = AppInfo(url: box.apps.appending(path: "Old Design.app"), name: "Old Design",
-                           bundleID: "org.example.design", size: 1_000_000_000)
+                           bundleID: "org.example.design", size: 1_000_000_000, installed: .distantPast)
         let other = AppInfo(url: box.apps.appending(path: "Player.app"), name: "Player",
-                            bundleID: nil, size: 5_000_000_000)
+                            bundleID: nil, size: 5_000_000_000, installed: .distantPast)
         var kept = KeptApps()
         kept.set(true, for: copy)
         let grouped = AppInventory([original, copy, other]).apps

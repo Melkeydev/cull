@@ -11,7 +11,9 @@ enum Snapshot {
     static func run(into folder: URL, isDemo: Bool = false) {
         NSApplication.shared.setActivationPolicy(.accessory)
         Task {
-            let model = AppModel()
+            do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+            catch { print(error.localizedDescription); exit(1) }
+            let model = isDemo ? AppModel(receiptStore: nil, preferences: nil) : AppModel()
             model.animates = false
             model.isWelcoming = false
             // A log of its own, beside the pictures, so drawing the screens leaves the real one alone.

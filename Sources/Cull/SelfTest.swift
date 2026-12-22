@@ -28,7 +28,7 @@ enum SelfTest {
         defer {
             // Only ever what was made here: every one of these paths carries this run's tag.
             for url in disposable where url.path.contains(tag) { try? FileManager.default.removeItem(at: url) }
-            if madeFolder { try? FileManager.default.removeItem(at: folder) }
+            if madeFolder { _ = rmdir(folder.path) }
         }
 
         print("Making a throwaway app, \(app.lastPathComponent)")
@@ -86,7 +86,7 @@ enum SelfTest {
         defer {
             // Only ever what was made here: every one of these paths carries this run's tag.
             for url in disposable where url.path.contains(tag) { try? FileManager.default.removeItem(at: url) }
-            if madeFolder { try? FileManager.default.removeItem(at: folder) }
+            if madeFolder { _ = rmdir(folder.path) }
         }
 
         print("Making a throwaway app, \(name), with 3 files in the Library")
@@ -109,7 +109,7 @@ enum SelfTest {
         let session = FileManager.default.temporaryDirectory.appending(path: "cull-selftest-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: session) }
         let store = ReceiptStore(file: session.appending(path: "receipts.json"))
-        let model = AppModel(receiptStore: store)
+        let model = AppModel(receiptStore: store, preferences: nil)
         model.animates = false
         model.isWelcoming = false
         let log = ActivityLog(file: session.appending(path: "activity.log"))

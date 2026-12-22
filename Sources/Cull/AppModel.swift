@@ -62,10 +62,10 @@ final class AppModel {
         didSet {
             inventory = AppInventory(apps)
             // Discovery reaches beyond the folders eligible for removal. Check again when moving.
-            let policy = RemovalPolicy()
             removable = Set(apps.filter { $0.usage != .running && policy.permitsApp($0.url) }.map(\.id))
             suggestions = inventory.suggestions(eligible: removable)
             selection.formIntersection(removable)
+            selection.subtract(apps.filter(isKept).map(\.id))
         }
     }
     private(set) var inventory = AppInventory([])
@@ -85,6 +85,8 @@ final class AppModel {
     var animates = true
     var isScanning = false
     var isRemoving = false
+    private(set) var isReviewing = false
+    var canScan: Bool { !isScanning && !isRemoving && !isReviewing && !isInspecting && plan == nil && inspection == nil }
     var filter = IdleFilter.halfYear
     var search = ""
     var selection: Set<AppInfo.ID> = []
@@ -103,25 +105,35 @@ final class AppModel {
     var lastRemoval: Removal?
     /// Every past removal that can still be put back.
     var receipts: [Receipt]
-    private let receiptStore: ReceiptStore
+    private let receiptStore: ReceiptStore?
+    let policy: RemovalPolicy
 
-    init(receiptStore: ReceiptStore = ReceiptStore()) {
+    /// Tests and demo pictures can use their own storage, with no access to real preferences.
+    init(receiptStore: ReceiptStore? = ReceiptStore(), preferences: UserDefaults? = .standard,
+         policy: RemovalPolicy = RemovalPolicy()) {
+        self.policy = policy
         self.receiptStore = receiptStore
-        receipts = receiptStore.load().filter(\.canRestore)
+        self.preferences = preferences
+        receipts = receiptStore?.load().filter(\.canRestore) ?? []
+        keptApps = KeptApps(preferences?.stringArray(forKey: Preference.kept) ?? [])
+        usesHistory = preferences?.bool(forKey: Preference.history) ?? false
+        nudgeEnabled = preferences?.bool(forKey: Preference.nudge) == true && Nudge.isInstalled
+        keepsLog = preferences?.object(forKey: Preference.log) as? Bool ?? true
+        activity = preferences == nil ? nil : ActivityLog()
     }
 
     // Options
-    private(set) var keptApps = Preference.keptApps
-    private var keepPreferences: UserDefaults? = .standard
-    private(set) var usesHistory = UserDefaults.standard.bool(forKey: Preference.history)
+    private var preferences: UserDefaults?
+    private(set) var keptApps: KeptApps
+    private(set) var usesHistory: Bool
     private(set) var historyStatus = HistoryStatus.off
-    private(set) var nudgeEnabled = UserDefaults.standard.bool(forKey: Preference.nudge) && Nudge.isInstalled
+    private(set) var nudgeEnabled: Bool
     private(set) var nudgeProblem: String?
 
     // Activity log
-    private(set) var keepsLog = Preference.keepsLog
+    private(set) var keepsLog: Bool
     /// Where what Cull does is written down. Nil when the screens are only being timed.
-    var activity: ActivityLog? = ActivityLog()
+    var activity: ActivityLog?
     /// The latest of the log, for its panel. Read from the file when the panel opens.
     private(set) var logEntries: [ActivityLog.Entry] = []
 
@@ -140,7 +152,7 @@ final class AppModel {
     func setKept(_ kept: Bool, for app: AppInfo) {
         guard !isRemoving else { return }
         keptApps.set(kept, for: app)
-        keepPreferences?.set(keptApps.storedKeys, forKey: Preference.kept)
+        preferences?.set(keptApps.storedKeys, forKey: Preference.kept)
         guard kept else { return }
         // A group can have several selected paths, including ones hidden by the current filter.
         selection.subtract(apps.filter(isKept).map(\.id))
@@ -151,15 +163,18 @@ final class AppModel {
     var isSearching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func isCandidate(_ app: AppInfo) -> Bool {
-        if filter == .all { return true }
+        if filter == .all { return !isKept(app) }
         guard !isKept(app), app.idleDays() >= filter.days else { return false }
         return inventory.copies[app.id]?.contains { removable.contains($0.id) } ?? removable.contains(app.id)
     }
 
-    var idle: [AppInfo] { filter == .all ? inventory.apps : suggestions.filter(isCandidate) }
+    var idle: [AppInfo] { suggestions.filter(isCandidate) }
 
     /// Typing a name temporarily looks beyond the cutoff. Clearing it restores the last view.
-    var results: [AppInfo] { isSearching ? inventory.matching(search) : idle }
+    var results: [AppInfo] {
+        if isSearching { return inventory.matching(search) }
+        return filter == .all ? inventory.apps : idle
+    }
 
     var visible: [AppInfo] {
         let shown = results
@@ -174,7 +189,9 @@ final class AppModel {
     /// Everything ticked, in the list or on the map, whether or not the list currently shows it.
     var selected: [AppInfo] { apps.filter { selection.contains($0.id) && removable.contains($0.id) && !isKept($0) } }
     // Select all must never silently select the copies inside a group.
-    private var selectable: [AppInfo] { visible.filter { removable.contains($0.id) && !isKept($0) && inventory.copies[$0.id] == nil } }
+    private var selectable: [AppInfo] {
+        visible.filter { removable.contains($0.id) && !isKept($0) && inventory.copies[$0.id] == nil }
+    }
     var hiddenCount: Int {
         let shown = Set(results.flatMap { (inventory.copies[$0.id] ?? [$0]).map(\.id) })
         return selection.subtracting(shown).count
@@ -309,6 +326,7 @@ final class AppModel {
     }
 
     func scan() async {
+        guard canScan else { return }
         stopSecurityCheck()
         checks = [:]
         checkedAt = nil
@@ -333,8 +351,12 @@ final class AppModel {
         }.value
         apps = found.filter { !$0.isCull }
         Icons.keep(Set(apps.map(\.url)))
-        historyStatus = status
         isScanning = false
+        if wantsHistory != usesHistory {
+            await scan()
+            return
+        }
+        historyStatus = status
         if mode == .security { startSecurityCheck() }
         let took = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds], width: .abbreviated))
         log(.scan, "\(apps.count) apps in \(took), Screen Time history \(historyState)")
@@ -342,17 +364,22 @@ final class AppModel {
 
     /// Builds the plan for the current selection and opens the review sheet.
     func review(only target: AppInspection? = nil) async {
+        guard canScan, !isWelcoming, inspectingCopies == nil, detail == nil else { return }
         let targets: [AppInfo]
         if let target {
-            guard !isKept(target.app), target.canReview(in: apps), let app = apps.first(where: { $0.id == target.id }) else { return }
+            guard !isKept(target.app), target.canReview(in: apps, policy: policy),
+                  let app = apps.first(where: { $0.id == target.id }) else { return }
             targets = [app]
         } else {
             targets = selected
         }
-        guard !targets.isEmpty && !isRemoving else { return }
+        guard !targets.isEmpty else { return }
+        isReviewing = true
+        defer { isReviewing = false }
         let installed = apps
+        let finder = LeftoverFinder(userLibrary: policy.userLibrary, systemLibrary: policy.systemLibrary)
         let entries = await Task.detached {
-            let leftovers = LeftoverFinder().find(for: targets, installed: installed)
+            let leftovers = finder.find(for: targets, installed: installed)
             let found = targets.map { leftovers[$0.url] ?? [] }
             var sizes = DiskSize.of(found.flatMap { $0.map(\.url) })[...]
             return zip(targets, found).map { app, items in
@@ -360,8 +387,9 @@ final class AppModel {
                 return RemovalPlan.Entry(app: app, items: zip(items, sizes).map { RemovalPlan.Item(leftover: $0, size: $1) })
             }
         }.value
-        // A Keep decision can arrive while the disk scan is in flight.
-        guard !entries.contains(where: { isKept($0.app) }) else { return }
+        // A Keep decision or selection change can arrive while the disk scan is in flight.
+        guard !Task.isCancelled, apps == installed, target != nil || selected == targets,
+              !entries.contains(where: { isKept($0.app) }) else { return }
         let plan = RemovalPlan(entries: entries)
         self.plan = plan
         let items = entries.reduce(0) { $0 + $1.items.count }
@@ -369,9 +397,12 @@ final class AppModel {
     }
 
     func remove(_ plan: RemovalPlan) async {
-        guard !isRemoving, !plan.entries.isEmpty, self.plan?.id == plan.id else { return }
+        guard receiptStore != nil, !isRemoving, !isScanning, !isReviewing, !plan.entries.isEmpty,
+              let original = self.plan, original.id == plan.id else { return }
         // Discard the entire stale plan. Its shared-file decisions depend on every target.
-        guard !plan.entries.contains(where: { isKept($0.app) }) else {
+        guard original.entries.map(\.app) == plan.entries.map(\.app),
+              original.entries.map({ $0.items.map(\.id) }) == plan.entries.map({ $0.items.map(\.id) }),
+              plan.entries.allSatisfy({ !isKept($0.app) && apps.contains($0.app) && removable.contains($0.id) }) else {
             self.plan = nil
             return
         }
@@ -381,18 +412,19 @@ final class AppModel {
         isRemoving = false
         self.plan = nil
 
-        let gone = requests.filter { report.removed.contains($0.app) }
-        if !gone.isEmpty {
-            lastRemoval = Removal(count: gone.count, bytes: gone.reduce(0) { $0 + $1.bytes }, receipts: report.receipts)
+        // A cancelled prompt or a failed data move may have left most of the selection in place.
+        let moved = report.receipts
+        if !moved.isEmpty {
+            lastRemoval = Removal(count: moved.count, bytes: moved.reduce(0) { $0 + $1.bytes }, receipts: moved)
+            keep(moved + receipts)
         }
-        keep(report.receipts + receipts)
         if !report.failed.isEmpty {
             stranded = []
             outcome = report.failed.sorted { $0.key.path < $1.key.path }
                 .map { "\($0.key.lastPathComponent): \($0.value)" }.joined(separator: "\n")
         }
-        for request in gone {
-            log(.removed, "\(request.name), \(request.bytes.fileSize), moved to the Trash")
+        for receipt in moved {
+            log(.removed, "\(receipt.appName), \(receipt.bytes.fileSize), moved to the Trash")
         }
         for item in report.receipts.flatMap(\.items) {
             log(.moved, "\(item.original.path) → \(item.trashed.path)")
@@ -403,6 +435,7 @@ final class AppModel {
 
     /// Puts removed apps and their files back where they were.
     func restore(_ targets: [Receipt]) async {
+        guard receiptStore != nil, canScan, !targets.isEmpty, targets.allSatisfy(receipts.contains) else { return }
         isRemoving = true
         var problems: [String] = []
         var left: [URL] = []
@@ -419,7 +452,7 @@ final class AppModel {
         keep(receipts)
         stranded = left.filter { FileManager.default.fileExists(atPath: $0.path) }
         if !problems.isEmpty {
-            let wayOut = "Nothing is lost: it is still in the Trash. Show it there, then right-click it and choose Put Back. Finder asks for your password and moves it back."
+            let wayOut = "Some items are still in the Trash. Show them there, then right-click and choose Put Back in Finder."
             outcome = problems.joined(separator: "\n") + (stranded.isEmpty ? "" : "\n\n" + wayOut)
         }
         await scan()
@@ -428,12 +461,12 @@ final class AppModel {
     /// Drops receipts that can no longer be put back: restored already, or the Trash was emptied.
     private func keep(_ all: [Receipt]) {
         receipts = all.filter(\.canRestore)
-        receiptStore.save(receipts)
+        receiptStore?.save(receipts)
     }
 
     func setUsesHistory(_ isOn: Bool) async {
         usesHistory = isOn
-        UserDefaults.standard.set(isOn, forKey: Preference.history)
+        preferences?.set(isOn, forKey: Preference.history)
         log(.setting, "Screen Time history turned \(isOn ? "on" : "off")")
         await scan()
     }
@@ -447,14 +480,14 @@ final class AppModel {
             nudgeProblem = nil
             nudgeEnabled = false
         }
-        UserDefaults.standard.set(nudgeEnabled, forKey: Preference.nudge)
+        preferences?.set(nudgeEnabled, forKey: Preference.nudge)
         log(.setting, nudgeProblem.map { "Monthly reminder could not be turned on. \($0)" }
             ?? "Monthly reminder turned \(nudgeEnabled ? "on" : "off")")
     }
 
     /// Swaps in a made-up Mac with every option as it is on a first launch, for pictures.
     func stage(_ apps: [AppInfo]) {
-        keepPreferences = nil
+        preferences = nil
         keptApps = KeptApps()
         self.apps = apps
         receipts = []
@@ -485,7 +518,7 @@ final class AppModel {
     func setKeepsLog(_ isOn: Bool) {
         if !isOn { log(.setting, "Activity log turned off") }
         keepsLog = isOn
-        UserDefaults.standard.set(isOn, forKey: Preference.log)
+        preferences?.set(isOn, forKey: Preference.log)
         if isOn { log(.setting, "Activity log turned on") }
         readLog()
     }

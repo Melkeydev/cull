@@ -6,14 +6,14 @@ import Testing
 @MainActor @Suite struct KeepWorkflowTests {
     private func app(_ name: String, id: String) -> AppInfo {
         AppInfo(url: URL(filePath: "/Fixtures/\(name).app", directoryHint: .isDirectory),
-                name: name, bundleID: id)
+                name: name, bundleID: id, installed: .distantPast)
     }
 
     /// Stage before any interaction so Keep only changes this model. Never scan or move files.
     private func staged(_ apps: [AppInfo]) -> AppModel {
-        let model = AppModel()
+        let policy = RemovalPolicy(appRoots: [URL(filePath: "/Fixtures")])
+        let model = AppModel(receiptStore: nil, preferences: nil, policy: policy)
         model.stage(apps)
-        model.activity = nil
         model.filter = .halfYear
         return model
     }

@@ -31,6 +31,7 @@ struct ContentView: View {
         }
         .foregroundStyle(Theme.text)
         .background(Backdrop())
+        .disabled(model.isReviewing || model.isRemoving)
         .accessibilityHidden(model.isWelcoming)
         .overlay {
             if model.isWelcoming { Welcome(model: model).transition(.opacity) }
@@ -130,8 +131,8 @@ struct ContentView: View {
             }
             .popover(isPresented: showing(.log), arrowEdge: .bottom) { LogPanel(model: model) }
             IconButton(symbol: "arrow.clockwise", label: "Rescan") { Task { await model.scan() } }
-                .disabled(model.isScanning)
-                .opacity(model.isScanning ? 0.4 : 1)
+                .disabled(!model.canScan)
+                .opacity(model.canScan ? 1 : 0.4)
             IconButton(symbol: "questionmark", label: "Show the tour") {
                 withAnimation(.snappy(duration: 0.3)) { model.isWelcoming = true }
             }
@@ -170,7 +171,7 @@ struct ContentView: View {
             }
             Spacer(minLength: 16)
             HStack(spacing: 12) {
-                Text("Drop an app here or").font(.body).foregroundStyle(Theme.secondary)
+                Text("Drop an app to inspect it or").font(.body).foregroundStyle(Theme.secondary)
                 Button(model.isInspecting ? "Inspecting…" : "Choose an app…") { model.chooseApp() }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(!model.canInspect)
@@ -229,9 +230,9 @@ struct ContentView: View {
                 .foregroundStyle(Theme.secondary)
         }
         Spacer()
-        Button("Review selection") { Task { await model.review() } }
+        Button(model.isReviewing ? "Preparing…" : "Review selection") { Task { await model.review() } }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(selected.isEmpty)
+            .disabled(selected.isEmpty || !model.canScan)
             .keyboardShortcut(.delete)
     }
 

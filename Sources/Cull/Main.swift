@@ -138,7 +138,7 @@ struct CullApp: App {
                     .disabled(!model.canInspect)
                 Button("Rescan") { Task { await model.scan() } }
                     .keyboardShortcut("r")
-                    .disabled(model.isScanning)
+                    .disabled(!model.canScan)
             }
         }
     }

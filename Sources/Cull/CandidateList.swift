@@ -9,7 +9,6 @@ struct CopiesSheet: View {
 
     var body: some View {
         let copies = model.inventory.copies[app.id] ?? []
-        let policy = RemovalPolicy()
         VStack(alignment: .leading, spacing: 12) {
             Text("\(copies.count) copies on this Mac").font(.heading)
             Text(app.screenTimeText.map { "Screen Time recorded \($0) across these copies in recent weeks. It can’t tell which one you used." }
@@ -18,7 +17,7 @@ struct CopiesSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(copies) { copy in
-                        let canRemove = policy.permitsApp(copy.url)
+                        let canRemove = model.removable.contains(copy.id)
                         let running = copy.usage == .running
                         let kept = model.isKept(copy)
                         let disabled = running || !canRemove || kept
@@ -156,7 +155,13 @@ struct CandidateList: View {
                             isRemovable: model.removable.contains(app.id),
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
                             isKept: model.isKept(app), toggleKeep: { model.setKept(!model.isKept(app), for: app) },
-                            toggle: { model.toggle(app) }, showDetails: { model.detail = app },
+                            toggle: {
+                                if model.inventory.copies[app.id] == nil && (!model.removable.contains(app.id) || model.isKept(app)) {
+                                    model.inspect([app.url])
+                                } else {
+                                    model.toggle(app)
+                                }
+                            }, showDetails: { model.detail = app },
                             inspect: { model.inspect([app.url]) }
                         )
                         .onHover { model.hovered = $0 ? app.id : nil }
