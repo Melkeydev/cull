@@ -62,9 +62,10 @@ struct TrustLabel: View {
 
 struct SecurityList: View {
     let model: AppModel
+    @State private var search = ""
 
     var body: some View {
-        let sorted = model.inventory.apps.sorted { a, b in
+        let sorted = model.securityResults(matching: search).sorted { a, b in
             // Keep the rows still while results arrive.
             if !model.checking {
                 let first = model.trust(for: a)?.reviewPriority ?? 0
@@ -75,9 +76,12 @@ struct SecurityList: View {
         }
         VStack(spacing: 0) {
             HStack {
-                Text("App signatures").font(.label)
-                Spacer()
-                Label("On this Mac", systemImage: "lock.fill").font(.small).foregroundStyle(Theme.secondary)
+                AppSearch(prompt: "Search apps or signers", query: $search)
+                if search.isEmpty {
+                    Label("On this Mac", systemImage: "lock.fill").font(.small).foregroundStyle(Theme.secondary)
+                } else {
+                    Text("\(sorted.count) of \(model.inventory.apps.count) apps").font(.small).foregroundStyle(Theme.secondary)
+                }
             }
             .padding(.horizontal, 14)
             .frame(height: 46)
@@ -87,7 +91,11 @@ struct SecurityList: View {
             } else { Hairline() }
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if sorted.isEmpty {
+                    if sorted.isEmpty && !search.isEmpty {
+                        Text(model.checking ? "No matches yet. Still checking signatures…" : "No app or signer matches this search.")
+                            .font(.body).foregroundStyle(Theme.secondary).padding()
+                        Button("Clear search") { search = "" }.buttonStyle(SecondaryButtonStyle())
+                    } else if sorted.isEmpty {
                         Text(model.isScanning ? "Finding apps…" : "No apps to check.")
                             .font(.body).foregroundStyle(Theme.secondary).padding()
                     }

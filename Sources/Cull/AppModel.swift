@@ -86,7 +86,10 @@ final class AppModel {
     var isScanning = false
     var isRemoving = false
     private(set) var isReviewing = false
-    var canScan: Bool { !isScanning && !isRemoving && !isReviewing && !isInspecting && plan == nil && inspection == nil }
+    var canScan: Bool {
+        !isScanning && !isRemoving && !isReviewing && !isInspecting
+            && plan == nil && inspection == nil && inspectingCopies == nil && detail == nil
+    }
     var filter = IdleFilter.halfYear
     var search = ""
     var selection: Set<AppInfo.ID> = []
@@ -378,7 +381,7 @@ final class AppModel {
 
     /// Builds the plan for the current selection and opens the review sheet.
     func review(only target: AppInspection? = nil) async {
-        guard canScan, !isWelcoming, inspectingCopies == nil, detail == nil else { return }
+        guard canScan, !isWelcoming else { return }
         let targets: [AppInfo]
         if let target {
             guard !isKept(target.app), target.canReview(in: apps, policy: policy),

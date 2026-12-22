@@ -122,6 +122,51 @@ import Testing
         #expect(model.sharedActivity(for: b) == nil)
     }
 
+    @Test func anInspectedCopyCanProtectTheWholeGroupAndUndoKeep() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let first = try fixture.make("Studio", id: "test.example.studio")
+        let second = try fixture.make("Studio Trial", id: "test.example.studio")
+        let model = fixture.model([first, second])
+        let group = try #require(model.visible.first)
+        model.toggle(group)
+        model.toggleCopy(first)
+        #expect(!model.canScan && !model.canInspect)
+        model.inspectingCopies = nil
+        await model.inspect([second.url])?.value
+        let copy = try #require(model.inspection?.app)
+        #expect(copy.id == second.id)
+        #expect(model.hasOtherCopies(of: copy))
+        model.setKept(true, for: copy)
+        #expect(model.isKept(first) && model.selection.isEmpty)
+        #expect(model.visible.isEmpty)
+        model.setKept(false, for: copy)
+        #expect(model.visible == [group] && model.selected.isEmpty)
+        #expect(model.plan == nil)
+        model.inspection = nil
+        #expect(model.canInspect)
+    }
+
+    @Test func securitySearchFindsTheSignerOfAnyCopyAndKeepsWarningsVisible() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let a = try fixture.make("Studio", id: "test.example.studio")
+        let b = try fixture.make("Archive", id: "test.example.studio")
+        let c = try fixture.make("Test", id: "test.example.other")
+        let model = fixture.model([a, b, c])
+        model.mode = .security
+        model.checks[a.id] = TrustCheck(.invalid)
+        model.checks[b.id] = TrustCheck(.developerID, signer: SigningIdentity(team: "DEMO123456", name: "Café Software"))
+        let group = try #require(model.inventory.apps.first)
+        for query in ["studio", "Archive", "test.example.studio", "cafe", " demo123456 "] {
+            #expect(model.securityResults(matching: query) == [group])
+        }
+        #expect(model.securityResults(matching: "missing").isEmpty)
+        #expect(model.securityResults(matching: "  ") == [group, c])
+        #expect(model.timelineApps == [group, c])
+        #expect(model.reviewCount == 1 && model.trust(for: group)?.signature == .invalid)
+    }
+
     @Test func aReviewBlocksASecondReviewAndNeverSelectsOptionalFiles() async throws {
         let fixture = Fixture()
         defer { fixture.cleanUp() }

@@ -66,7 +66,7 @@ struct ReviewSheet: View {
                 }
             }
             Text(plan.entries.allSatisfy { $0.items.isEmpty }
-                 ? "No additional files found."
+                 ? "No separate files found. Shared files stay in place."
                  : "Unchecked files stay in place. Even caches can contain personal data.")
                 .font(.body).foregroundStyle(Theme.secondary)
         }

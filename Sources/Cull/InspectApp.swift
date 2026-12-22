@@ -3,15 +3,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension AppModel {
-    var canInspect: Bool {
-        canScan
-            && inspectingCopies == nil && detail == nil && !isWelcoming
+    var canInspect: Bool { canScan && !isWelcoming }
+
+    func hasOtherCopies(of app: AppInfo) -> Bool {
+        guard let id = app.bundleID?.lowercased(), !id.isEmpty else { return false }
+        return apps.contains { $0.id != app.id && $0.bundleID?.lowercased() == id }
     }
 
     /// Screen Time belongs to an identifier, including when a non-primary copy is dropped.
     func sharedActivity(for app: AppInfo) -> String? {
-        guard app.usage != .running, let id = app.bundleID?.lowercased(), !id.isEmpty,
-              apps.contains(where: { $0.id != app.id && $0.bundleID?.lowercased() == id }) else { return nil }
+        guard app.usage != .running, hasOtherCopies(of: app) else { return nil }
         if let time = app.screenTimeText {
             return "Screen Time recorded \(time) across these copies. It can’t tell which one you used."
         }
@@ -92,24 +93,13 @@ struct InspectAppSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 12) {
                         if let sizes {
-                            StorageBar(sizes: sizes, listed: target.listed)
+                            StorageBar(sizes: sizes, listed: target.listed, grouped: model.hasOtherCopies(of: app))
                         } else {
                             Label("Measuring files…", systemImage: "internaldrive")
                                 .font(.body).foregroundStyle(Theme.secondary)
                         }
                         if target.listed {
-                            if let shared = model.sharedActivity(for: app) {
-                                Text(shared).font(.body).foregroundStyle(Theme.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                HStack {
-                                    Text("Last used").foregroundStyle(Theme.secondary)
-                                    Text(app.lastUsedText()).fontWeight(.medium)
-                                    Text("·  \(app.basisText)").foregroundStyle(Theme.secondary)
-                                }
-                                .font(.body)
-                                .help(app.basisExplanation)
-                            }
+                            activity
                         }
                     }
                     Hairline()
@@ -192,9 +182,38 @@ struct InspectAppSheet: View {
         }
     }
 
+    private var activity: some View {
+        let kept = model.isKept(app)
+        let grouped = model.hasOtherCopies(of: app)
+        return HStack(spacing: 12) {
+            if let shared = model.sharedActivity(for: app) {
+                Text(shared).foregroundStyle(Theme.secondary)
+            } else {
+                let date = Text(app.lastUsedText()).foregroundStyle(Theme.text).fontWeight(.medium)
+                Text("Last used  \(date)  ·  \(app.basisText)")
+                    .foregroundStyle(Theme.secondary)
+                    .help(app.basisExplanation)
+            }
+            Spacer(minLength: 0)
+            Button { model.setKept(!kept, for: app) } label: {
+                Label(kept ? "Suggest again" : grouped ? "Keep all copies" : "Keep",
+                      systemImage: kept ? "bookmark.fill" : "bookmark")
+                    .font(.geist(12, .semibold))
+                    .foregroundStyle(Theme.emberSolid)
+                    .frame(minHeight: 24)
+                    .contentShape(.rect)
+            }
+            .fixedSize()
+            .buttonStyle(.plain)
+            .help(kept ? "Allow cleanup suggestions again" : "Skip this app in cleanup and reminders")
+        }
+        .font(.body)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var footnote: String {
         if !target.listed { return "Inspect only. Cull didn’t open the app. A signature can’t guarantee safety." }
-        if model.isKept(app) { return "Kept. Choose Suggest again in the kept apps list to allow removal." }
+        if model.isKept(app) { return "Kept. Cull skips this app in cleanup and reminders. Security still checks it." }
         if app.usage == .running { return "This app is running. Quit it and rescan to review removal." }
         if !target.canReview(in: model.apps, policy: model.policy) { return "Inspect only. Cull can’t remove this copy from its location." }
         return "A signature can’t guarantee safety. Nothing moves until you confirm."
@@ -204,12 +223,14 @@ struct InspectAppSheet: View {
 private struct StorageBar: View {
     let sizes: AppSizes
     let listed: Bool
+    let grouped: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(sizes.total.fileSize).font(.geist(27, .semibold)).foregroundStyle(Theme.hero)
-                Text(listed ? "estimated on disk" : "app only").font(.body).foregroundStyle(Theme.secondary)
+                Text(grouped ? "this copy · shared files excluded" : listed ? "estimated on disk" : "app only")
+                    .font(.body).foregroundStyle(Theme.secondary)
             }
             if listed {
                 GeometryReader { proxy in

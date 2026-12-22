@@ -5,6 +5,7 @@ struct ContentView: View {
     @Bindable var model: AppModel
     @State private var panel: Panel?
     @State private var draggingApp = false
+    @State private var inspectAfterDismiss: URL?
     @State private var reviewAfterDismiss: AppInspection?
 
     private enum Panel {
@@ -71,8 +72,13 @@ struct ContentView: View {
             Button("OK") {}
         } message: { Text(model.inspectionProblem ?? "") }
         .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
-        .sheet(item: $model.inspectingCopies) { app in
-            CopiesSheet(model: model, app: app)
+        .sheet(item: $model.inspectingCopies, onDismiss: {
+            if let url = inspectAfterDismiss {
+                inspectAfterDismiss = nil
+                model.inspect([url])
+            }
+        }) { app in
+            CopiesSheet(model: model, app: app, inspectAfterDismiss: $inspectAfterDismiss)
         }
         .sheet(item: $model.detail) { app in
             TrustSheet(model: model, app: app)
