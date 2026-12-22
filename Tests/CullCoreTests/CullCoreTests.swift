@@ -191,6 +191,55 @@ import Testing
         #expect(both.values.flatMap { $0 }.count == 4)
     }
 
+    @Test func keepsFilesWhenNamesAndIdentifiersOverlap() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let editor = box.app("org.example.Reader", id: "org.example.editor", bundleName: "org.example.reader.sync")
+        let reader = box.app("Reader", id: "org.example.reader", bundleName: "org.example.EDITOR")
+        let both = [editor, reader]
+        try box.touch("Preferences/org.example.reader.plist", in: box.userLibrary)
+        try box.touch("Application Support/org.example.Reader.Sync/store", in: box.userLibrary)
+        try box.touch("Caches/org.example.Editor/file", in: box.systemLibrary)
+        try box.touch("Preferences/org.example.editor.plist", in: box.userLibrary)
+
+        #expect(box.finder.find(for: [editor], installed: both).isEmpty)
+        #expect(box.finder.find(for: [reader], installed: both).isEmpty)
+        let released = box.finder.find(for: both, installed: both).values.flatMap { $0 }
+        #expect(released.count == 4)
+        #expect(Set(released.map(\.url)).count == 4)
+    }
+
+    @Test func aRemainingParentProtectsItsIdentifierExtensions() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let parent = box.app("Studio", id: "com.example.Studio")
+        let child = box.app("Studio Reader", id: "com.example.studio.reader")
+        let vendor = box.app("Vendor", id: "com.example")
+        for path in [
+            "Preferences/com.example.studio.reader.plist", "Caches/com.example.studio.reader.sync/file",
+            "Group Containers/group.com.example.studio.reader/file",
+            "Group Containers/AB12CD34EF.com.example.studio.reader/file",
+            "Application Support/Studio Reader/file",
+        ] { try box.touch(path, in: box.userLibrary) }
+
+        let shared = box.finder.find(for: [child], installed: [child, parent])
+        #expect(names(shared[child.url]) == ["Application Support/Studio Reader"])
+        let unrelated = box.finder.find(for: [child], installed: [child, vendor])
+        #expect(unrelated[child.url]?.count == 5)
+    }
+
+    @Test func aLibraryCategoryItselfIsNeverAnAppFile() throws {
+        let box = try Sandbox()
+        defer { box.cleanUp() }
+        let app = box.app("ByHost", id: "com.example.byhost")
+        let own = try box.touch("Preferences/ByHost/com.example.byhost.ABC.plist", in: box.userLibrary)
+        try box.touch("Preferences/ByHost/org.other.editor.ABC.plist", in: box.userLibrary)
+        try box.touch("Preferences/ByHost/org.other.editor.ABC.plist", in: box.systemLibrary)
+
+        let found = box.finder.find(for: [app], installed: [app])
+        #expect(found[app.url]?.map(\.url) == [own])
+    }
+
     @Test func malformedIdentifiersAndGenericNamesMatchNothing() throws {
         let box = try Sandbox()
         defer { box.cleanUp() }

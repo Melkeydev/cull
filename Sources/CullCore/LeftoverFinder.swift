@@ -30,6 +30,9 @@ public struct LeftoverFinder: Sendable {
         "Preferences", "PrivilegedHelperTools",
     ]
 
+    // A nested category such as Preferences/ByHost is never an app's own folder.
+    private static let categories = Set((userDirectories + systemDirectories).map { $0.lowercased() })
+
     public let userLibrary: URL
     public let systemLibrary: URL
 
@@ -43,7 +46,22 @@ public struct LeftoverFinder: Sendable {
     public func find(for targets: [AppInfo], installed: [AppInfo]) -> [URL: [Leftover]] {
         let targetURLs = Set(targets.map(\.url))
         let staying = installed.filter { !targetURLs.contains($0.url) }
-        let matchers = targets.map { Matcher(app: $0, staying: staying) }
+        let stayingIDs = Set(staying.compactMap { $0.bundleID?.lowercased() })
+        let matchers = targets.compactMap { app -> Matcher? in
+            // Another installed copy shares all of this app's data, even under a different name.
+            if let id = app.bundleID?.lowercased(), stayingIDs.contains(id) { return nil }
+            return Matcher(app: app)
+        }
+        guard !matchers.isEmpty else { return [:] }
+
+        // One app's display name can be another's identifier. Check the actual match against
+        // both, including helpers and other extensions of an identifier that stays installed.
+        let names = staying.flatMap { [$0.name, $0.bundleName] }.compactMap { $0?.lowercased() }
+        let reserved = stayingIDs.union(names)
+        let prefixes = stayingIDs.compactMap(Matcher.identifierPrefix)
+        func isShared(_ name: String) -> Bool {
+            reserved.contains(name) || reserved.contains(Matcher.stem(name)) || prefixes.contains { name.hasPrefix($0) }
+        }
 
         var found: [URL: [Leftover]] = [:]
         var claimed: Set<URL> = []
@@ -55,6 +73,10 @@ public struct LeftoverFinder: Sendable {
                 let entries = (try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path)) ?? []
                 for entry in entries {
                     guard let owner = matchers.first(where: { $0.claims(entry, in: directory) }) else { continue }
+                    let path = "\(directory)/\(entry)".lowercased()
+                    guard !Self.categories.contains(path), !isShared(entry.lowercased()) else { continue }
+                    // Group and team prefixes can hide an identifier shared with a parent app.
+                    if directory == "Group Containers", let id = owner.id, isShared(id) { continue }
                     let url = directoryURL.appending(path: entry)
                     guard RemovalPolicy.components(of: url, below: library) != nil, claimed.insert(url).inserted else { continue }
                     found[owner.app.url, default: []].append(Leftover(url: url, category: directory, isSystem: isSystem))
@@ -79,29 +101,21 @@ struct Matcher {
 
     let app: AppInfo
     let id: String?
-    let extendingSiblings: [String]
+    let prefix: String?
     let names: Set<String>
 
-    init(app: AppInfo, staying: [AppInfo]) {
+    init(app: AppInfo) {
         self.app = app
-        let stayingIDs = staying.compactMap { $0.bundleID?.lowercased() }
-        let stayingNames = Set(staying.flatMap { [$0.name, $0.bundleName] }.compactMap { $0?.lowercased() })
-
-        // A second installed copy with the same identifier shares all of this data.
         let rawID = app.bundleID?.lowercased()
-        // A second installed copy with the same identifier shares all of this app's data.
-        if let rawID, stayingIDs.contains(rawID) {
-            id = nil
-            extendingSiblings = []
-            names = []
-            return
-        }
         id = rawID.flatMap { Self.isReverseDNS($0) ? $0 : nil }
-        extendingSiblings = id.map { id in stayingIDs.filter { $0.hasPrefix(id + ".") } } ?? []
+        prefix = id.flatMap(Self.identifierPrefix)
         let candidates = [app.name, app.bundleName].compactMap { $0?.lowercased() }
-        names = Set(candidates.filter { name in
-            name.count >= 3 && !Self.genericNames.contains(name) && !stayingNames.contains(name)
-        })
+        names = Set(candidates.filter { $0.count >= 3 && !Self.genericNames.contains($0) })
+    }
+
+    /// Two-segment identifiers such as com.acme are vendor namespaces, never prefixes.
+    static func identifierPrefix(_ id: String) -> String? {
+        id.split(separator: ".").count >= 3 ? id + "." : nil
     }
 
     func claims(_ original: String, in directory: String) -> Bool {
@@ -113,10 +127,7 @@ struct Matcher {
                 return entry == "group.\(id)" || Self.isTeamPrefixed(original, id: id)
             }
             if entry == id || stem == id { return true }
-            // `com.acme.app.helper`, unless an app that stays installed is `com.acme.app.helper`.
-            // Two-segment identifiers (`com.acme`) are a vendor namespace, never a prefix.
-            let ownedBySibling = extendingSiblings.contains { entry == $0 || entry.hasPrefix($0 + ".") }
-            if id.split(separator: ".").count >= 3, entry.hasPrefix(id + "."), !ownedBySibling { return true }
+            if let prefix, entry.hasPrefix(prefix) { return true }
         }
         return Self.nameDirectories.contains(directory) && (names.contains(entry) || names.contains(stem))
     }
