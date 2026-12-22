@@ -46,38 +46,6 @@ enum HistoryStatus: Equatable {
     case off, reading, noAccess, unreadable
 }
 
-/// What the review sheet shows: each app about to be removed and the files that go with it.
-struct RemovalPlan: Identifiable {
-    struct Item: Identifiable {
-        let leftover: Leftover
-        let size: Int64
-        var isIncluded = true
-        var id: URL { leftover.url }
-    }
-
-    struct Entry: Identifiable {
-        let app: AppInfo
-        var items: [Item]
-        var id: URL { app.url }
-    }
-
-    let id = UUID()
-    var entries: [Entry]
-
-    var totalBytes: Int64 { requests.reduce(0) { $0 + $1.bytes } }
-    var needsPassword: Bool {
-        entries.contains { $0.app.needsAdmin || $0.items.contains { $0.isIncluded && $0.leftover.isSystem } }
-    }
-    var requests: [RemovalRequest] {
-        entries.map { entry in
-            let kept = entry.items.filter(\.isIncluded)
-            return RemovalRequest(
-                app: entry.app.url, name: entry.app.name,
-                bytes: entry.app.size + kept.reduce(0) { $0 + $1.size }, leftovers: kept.map(\.leftover.url))
-        }
-    }
-}
-
 /// The removal that just happened, kept on screen so it can be undone in one click.
 struct Removal {
     let count: Int
@@ -116,7 +84,13 @@ final class AppModel {
     // Undo
     var lastRemoval: Removal?
     /// Every past removal that can still be put back.
-    var receipts = ReceiptStore().load().filter(\.canRestore)
+    var receipts: [Receipt]
+    private let receiptStore: ReceiptStore
+
+    init(receiptStore: ReceiptStore = ReceiptStore()) {
+        self.receiptStore = receiptStore
+        receipts = receiptStore.load().filter(\.canRestore)
+    }
 
     // Options
     private(set) var usesHistory = UserDefaults.standard.bool(forKey: Preference.history)
@@ -333,10 +307,11 @@ final class AppModel {
         let plan = RemovalPlan(entries: entries)
         self.plan = plan
         let items = entries.reduce(0) { $0 + $1.items.count }
-        log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) with \(items) leftover \(items == 1 ? "item" : "items")")
+        log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) in apps, \(items) optional \(items == 1 ? "item" : "items")")
     }
 
     func remove(_ plan: RemovalPlan) async {
+        guard !isRemoving, !plan.entries.isEmpty, self.plan?.id == plan.id else { return }
         isRemoving = true
         let requests = plan.requests
         let report = await Remover().remove(requests)
@@ -390,7 +365,7 @@ final class AppModel {
     /// Drops receipts that can no longer be put back: restored already, or the Trash was emptied.
     private func keep(_ all: [Receipt]) {
         receipts = all.filter(\.canRestore)
-        ReceiptStore().save(receipts)
+        receiptStore.save(receipts)
     }
 
     func setUsesHistory(_ isOn: Bool) async {
