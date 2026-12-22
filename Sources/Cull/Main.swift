@@ -98,6 +98,12 @@ struct CullApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 720)
         .commands {
+            CommandGroup(after: .appInfo) {
+                // Hand this page to the browser only when requested. No update checks at launch.
+                Button("View Latest Release on GitHub…") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/Melkeydev/cull/releases/latest")!)
+                }
+            }
             CommandGroup(after: .newItem) {
                 Button("Rescan") { Task { await model.scan() } }
                     .keyboardShortcut("r")
