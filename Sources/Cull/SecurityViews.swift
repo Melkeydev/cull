@@ -160,8 +160,9 @@ struct TrustSheet: View {
             }
             Hairline()
             HStack(spacing: 16) {
-                Text("A signature can show whether signed files changed. It can’t guarantee an app is safe.")
-                    .font(.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(model.historyProblem ?? "A signature can show whether signed files changed. It can’t guarantee an app is safe.")
+                    .font(.small).foregroundStyle(model.historyProblem == nil ? Theme.secondary : Theme.emberSolid)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
@@ -194,12 +195,21 @@ struct TrustSheet: View {
                     field("Notarization", check.notarizationText)
                     if let previous = check.previous {
                         field("Previous signer", previous.team == check.signer?.team ? "Same signing team" : "\(previous.name) · \(previous.team)")
-                    } else if check.signer != nil {
+                    } else if check.signer != nil && model.historyProblem == nil {
                         field("Previous signer", "First verified signature at this location")
                     }
                     if let error = check.error, check.signature != .unsigned { field("macOS", error) }
                 }
                 .font(.geist(13)).textSelection(.enabled)
+                if check.changed, model.checkedAt != nil, model.historyProblem == nil {
+                    HStack(spacing: 14) {
+                        Button("Remember new team") { model.rememberSigner(check, for: copy.id) }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(model.checking).opacity(model.checking ? 0.5 : 1)
+                        Text("Cull will use this team for future checks of this copy on this Mac.")
+                            .font(.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             } else {
                 Text(model.checking ? "Waiting for this signature…" : "This copy hasn’t been checked.").font(.body)
             }
