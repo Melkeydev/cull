@@ -4,6 +4,8 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: AppModel
     @State private var panel: Panel?
+    @State private var draggingApp = false
+    @State private var reviewAfterDismiss: AppInspection?
 
     private enum Panel {
         case removed, screenTime, reminder, log
@@ -33,7 +35,40 @@ struct ContentView: View {
         .overlay {
             if model.isWelcoming { Welcome(model: model).transition(.opacity) }
         }
+        .overlay {
+            if draggingApp {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Theme.background.opacity(0.94))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.emberSolid, lineWidth: 2) }
+                    .overlay {
+                        VStack(spacing: 12) {
+                            Image(systemName: "arrow.down.app").font(.system(size: 42)).foregroundStyle(Theme.emberSolid)
+                            Text("Drop one app to inspect it").font(.heading)
+                            Text("Check its signature and size without opening it.").font(.body).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .padding(14).allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard model.canInspect else { return false }
+            model.inspect(urls)
+            return true
+        } isTargeted: { draggingApp = $0 && model.canInspect }
         .preferredColorScheme(.dark)
+        .sheet(item: $model.inspection, onDismiss: {
+            if let target = reviewAfterDismiss {
+                reviewAfterDismiss = nil
+                Task { await model.review(only: target) }
+            }
+        }) { target in
+            InspectAppSheet(model: model, target: target, reviewAfterDismiss: $reviewAfterDismiss)
+        }
+        .alert("Can’t inspect this item", isPresented: .init(get: { model.inspectionProblem != nil }, set: {
+            if !$0 { model.inspectionProblem = nil }
+        })) {
+            Button("OK") {}
+        } message: { Text(model.inspectionProblem ?? "") }
         .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
         .sheet(item: $model.inspectingCopies) { app in
             CopiesSheet(model: model, app: app)
@@ -134,16 +169,12 @@ struct ContentView: View {
                 Text(caption.detail).font(.geist(15)).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 16)
-            if model.mode == .unused {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("Each app sits where you last used it. Bigger icon, more space.")
-                    Text("Point at one to see how far it has crumbled.")
-                }
-                .font(.small)
-                .foregroundStyle(Theme.secondary)
-            } else {
-                Text("Select an app to see who signed it.")
-                    .font(.small).foregroundStyle(Theme.secondary)
+            HStack(spacing: 12) {
+                Text("Drop an app here or").font(.body).foregroundStyle(Theme.secondary)
+                Button(model.isInspecting ? "Inspecting…" : "Choose an app…") { model.chooseApp() }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(!model.canInspect)
+                    .help("Check one app’s signature and size without opening it (⌘O)")
             }
         }
         .padding(.horizontal, Theme.gutter)

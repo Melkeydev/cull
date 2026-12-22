@@ -10,6 +10,17 @@ enum Main {
             printInventory()
         case "--plan":
             printPlan(for: Set(arguments.dropFirst().map { $0.lowercased() }))
+        case "--inspect":
+            guard arguments.count == 2 else {
+                print("Usage: Cull --inspect /path/to/App.app")
+                exit(2)
+            }
+            do {
+                try printInspection(of: URL(filePath: arguments[1]))
+            } catch {
+                print(error.localizedDescription)
+                exit(1)
+            }
         case "--security":
             let names = Set(arguments.dropFirst().map { $0.lowercased() })
             Task {
@@ -68,6 +79,29 @@ enum Main {
         }
     }
 
+    /// The same read-only check as a Finder drop. It also works on an unopened download.
+    static func printInspection(of url: URL) throws {
+        let installed = AppScanner().scan().filter { !$0.isCull }
+        let target = try AppInspection.resolve([url], in: installed)
+        let sizes = target.sizes(in: installed)
+        let history = try? SigningHistory.load()
+        let result = TrustCheck.inspect(target.id, previous: history?[target.id])
+        print("\(target.id.path)  \(result.label)")
+        print("    App  \(sizes.bundle.fileSize)")
+        if target.listed {
+            print("    Caches  \(sizes.caches.fileSize)  Other files  \(sizes.other.fileSize)")
+            print("    Last used  \(target.app.lastUsedText())  \(target.app.basisText)")
+        }
+        if let signer = result.signer {
+            let suffix = result.signature == .apple ? "" : " · \(signer.team)"
+            print("    Signed by  \(signer.name)\(suffix)")
+        }
+        if let previous = result.previous, result.changed { print("    Previously  \(previous.name) · \(previous.team)") }
+        print("    Notarization  \(result.notarizationText)")
+        if result.needsReview { print("    \(result.explanation)") }
+        if history == nil { print("    Signing history unavailable.") }
+    }
+
     /// Read-only local verification. Only the window records a new signing history.
     static func printSecurity(for names: Set<String>) async {
         let apps = AppScanner().scan().filter { names.isEmpty || names.contains($0.name.lowercased()) }
@@ -99,6 +133,9 @@ struct CullApp: App {
         .defaultSize(width: 1100, height: 720)
         .commands {
             CommandGroup(after: .newItem) {
+                Button("Inspect App…") { model.chooseApp() }
+                    .keyboardShortcut("o")
+                    .disabled(!model.canInspect)
                 Button("Rescan") { Task { await model.scan() } }
                     .keyboardShortcut("r")
                     .disabled(model.isScanning)

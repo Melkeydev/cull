@@ -61,6 +61,9 @@ final class AppModel {
     }
     private(set) var inventory = AppInventory([])
     var inspectingCopies: AppInfo?
+    var inspection: AppInspection?
+    var inspectionProblem: String?
+    var isInspecting = false
     var timelineApps: [AppInfo] { inventory.apps }
     var mode = Mode.unused
     /// False when the screens are being drawn to image files, where nothing can move.
@@ -292,8 +295,15 @@ final class AppModel {
     }
 
     /// Builds the plan for the current selection and opens the review sheet.
-    func review() async {
-        let targets = selected
+    func review(only target: AppInspection? = nil) async {
+        let targets: [AppInfo]
+        if let target {
+            guard target.canReview(in: apps), let app = apps.first(where: { $0.id == target.id }) else { return }
+            targets = [app]
+        } else {
+            targets = selected
+        }
+        guard !targets.isEmpty && !isRemoving else { return }
         let installed = apps
         let entries = await Task.detached {
             let leftovers = LeftoverFinder().find(for: targets, installed: installed)

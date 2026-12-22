@@ -1,0 +1,231 @@
+import CullCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension AppModel {
+    var canInspect: Bool {
+        !isRemoving && !isScanning && !isInspecting && plan == nil && inspection == nil
+            && inspectingCopies == nil && detail == nil && !isWelcoming
+    }
+
+    func chooseApp() {
+        guard canInspect else { return }
+        let picker = NSOpenPanel()
+        picker.title = "Inspect an app"
+        picker.prompt = "Inspect"
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.resolvesAliases = false
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = false
+        picker.directoryURL = AppScanner.defaultRoots.first
+        picker.begin { response in
+            if response == .OK { self.inspect(picker.urls) }
+        }
+    }
+
+    /// A single, read-only path into inspection for Finder, the file picker and list rows.
+    func inspect(_ urls: [URL]) {
+        guard canInspect else { return }
+        isInspecting = true
+        let inventory = apps
+        Task {
+            let attempt = await Task.detached(priority: .userInitiated) {
+                Result { try AppInspection.resolve(urls, in: inventory) }
+            }.value
+            isInspecting = false
+            guard canInspect else { return }
+            switch attempt {
+            case .success(let target): inspection = target
+            case .failure(let error): inspectionProblem = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Inspection is read-only, including the signing history. Review always rebuilds the file list.
+struct InspectAppSheet: View {
+    let model: AppModel
+    let target: AppInspection
+    @Binding var reviewAfterDismiss: AppInspection?
+    @State var sizes: AppSizes?
+    @State var check: TrustCheck?
+    @State private var historyUnavailable = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var app: AppInfo { target.app }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                AppIcon(url: app.url, size: 46)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(app.name).font(.heading).lineLimit(1)
+                        if let version = app.version {
+                            Text("v\(version)").font(.small).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                    }
+                    Text(app.url.path).lineLimit(1).truncationMode(.middle)
+                        .font(.small).foregroundStyle(Theme.secondary).help(app.url.path)
+                }
+                Spacer(minLength: 0)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+                    .buttonStyle(.plain).font(.small).foregroundStyle(Theme.emberSolid)
+            }
+            .padding(Theme.gutter)
+            Hairline()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let sizes {
+                            StorageBar(sizes: sizes, listed: target.listed)
+                        } else {
+                            Label("Measuring files…", systemImage: "internaldrive")
+                                .font(.body).foregroundStyle(Theme.secondary)
+                        }
+                        if target.listed {
+                            HStack {
+                                Text("Last used").foregroundStyle(Theme.secondary)
+                                Text(app.lastUsedText()).fontWeight(.medium)
+                                Text("·  \(app.basisText)").foregroundStyle(Theme.secondary)
+                            }
+                            .font(.body)
+                            .help(app.basisExplanation)
+                        }
+                    }
+                    Hairline()
+                    if let check {
+                        HStack {
+                            Text("Signature").font(.label)
+                            Spacer()
+                            TrustLabel(result: check)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let signer = check.signer {
+                                Text(signer.name).font(.geist(17, .semibold))
+                                if check.signature != .apple {
+                                    Text("Team \(signer.team)").font(.small).foregroundStyle(Theme.secondary)
+                                }
+                            }
+                            if let old = check.previous, old.team != check.signer?.team {
+                                Text("Previous signer  \(old.name) · \(old.team)").font(.body)
+                            }
+                            Text(check.explanation).font(.body)
+                                .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                            if check.signature == .developerID && check.changed {
+                                Text("Notarization  \(check.notarizationText)").font(.small)
+                            }
+                            if historyUnavailable {
+                                Text("Signing history unavailable.").font(.small).foregroundStyle(Theme.emberSolid)
+                            }
+                        }
+                        .textSelection(.enabled)
+                    } else {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text("Checking the signature on this Mac…").font(.body)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.gutter)
+            }
+            Hairline()
+            HStack(spacing: 10) {
+                Text(footnote).font(.small).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Done") { dismiss() }
+                    .buttonStyle(SecondaryButtonStyle()).keyboardShortcut(.cancelAction)
+                if target.canReview(in: model.apps) {
+                    Button("Review removal") {
+                        reviewAfterDismiss = target
+                        dismiss()
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(model.isRemoving || model.isScanning)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .frame(height: 82)
+        }
+        .foregroundStyle(Theme.text)
+        .background(Theme.background)
+        .frame(width: 580, height: 542)
+        .task {
+            guard sizes == nil else { return }
+            let inventory = model.apps
+            let task = Task.detached(priority: .utility) { [target] in target.sizes(in: inventory) }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if !Task.isCancelled { sizes = result }
+        }
+        .task {
+            guard check == nil else { return }
+            let url = target.id
+            let recent = model.checks[url]
+            let result = await Task.detached(priority: .userInitiated) {
+                let history = try? SigningHistory.load()
+                let current = TrustCheck.inspect(url, previous: history?[url])
+                // A full check may just have advanced history. Keep its warning visible.
+                if let recent, recent.changed, recent.signer == current.signer {
+                    return (TrustCheck(current.signature, signer: current.signer, previous: recent.previous,
+                                       notarized: current.notarized, error: current.error), history == nil)
+                }
+                return (current, history == nil)
+            }.value
+            guard !Task.isCancelled else { return }
+            check = result.0
+            historyUnavailable = result.1
+        }
+    }
+
+    private var footnote: String {
+        if !target.listed { return "Inspect only. Cull didn’t open the app. A signature can’t guarantee safety." }
+        if app.usage == .running { return "This app is running. Quit it and rescan to review removal." }
+        if !target.canReview(in: model.apps) { return "Inspect only. Cull can’t remove this copy from its location." }
+        return "A signature can’t guarantee safety. Nothing moves until you confirm."
+    }
+}
+
+private struct StorageBar: View {
+    let sizes: AppSizes
+    let listed: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(sizes.total.fileSize).font(.geist(27, .semibold)).foregroundStyle(Theme.hero)
+                Text(listed ? "estimated on disk" : "app only").font(.body).foregroundStyle(Theme.secondary)
+            }
+            if listed {
+                GeometryReader { proxy in
+                    HStack(spacing: 0) {
+                        bar(sizes.bundle, in: proxy.size.width, color: Theme.emberSolid)
+                        bar(sizes.caches, in: proxy.size.width, color: Color(hex: 0xB69DF3))
+                        bar(sizes.other, in: proxy.size.width, color: Color(hex: 0x77D6B3))
+                    }
+                }
+                .frame(height: 9).background(Theme.panel).clipShape(.capsule).accessibilityHidden(true)
+                HStack(spacing: 20) {
+                    key("App", bytes: sizes.bundle, color: Theme.emberSolid)
+                    key("Caches", bytes: sizes.caches, color: Color(hex: 0xB69DF3))
+                    key("Other files", bytes: sizes.other, color: Color(hex: 0x77D6B3))
+                }
+            }
+        }
+    }
+
+    private func bar(_ bytes: Int64, in width: CGFloat, color: Color) -> some View {
+        color.frame(width: width * CGFloat(bytes) / CGFloat(max(1, sizes.total)))
+    }
+
+    private func key(_ label: String, bytes: Int64, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(label).foregroundStyle(Theme.secondary)
+            Text(bytes.fileSize)
+        }
+        .font(.small)
+        .accessibilityElement(children: .combine)
+    }
+}
