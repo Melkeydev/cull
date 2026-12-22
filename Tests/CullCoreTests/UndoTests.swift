@@ -76,6 +76,7 @@ import Testing
         let outcome = await SystemTrasher().trash([file])
         let trashed = try #require(outcome.locations[file])
         #expect(outcome.failed.isEmpty)
+        #expect(RemovalPolicy().permitsTrashItem(trashed))
         #expect(!FileManager.default.fileExists(atPath: file.path))
 
         let failures = await SystemTrasher().putBack([.init(original: file, trashed: trashed)])

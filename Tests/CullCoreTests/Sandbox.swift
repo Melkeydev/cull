@@ -49,7 +49,10 @@ struct Sandbox {
     }
 
     var finder: LeftoverFinder { LeftoverFinder(userLibrary: userLibrary, systemLibrary: systemLibrary) }
-    var policy: RemovalPolicy { RemovalPolicy(appRoots: [apps], userLibrary: userLibrary, systemLibrary: systemLibrary) }
+    var policy: RemovalPolicy {
+        RemovalPolicy(appRoots: [apps], userLibrary: userLibrary, systemLibrary: systemLibrary,
+                      userTrash: root.appending(path: ".Trash"))
+    }
 }
 
 /// Moves "trashed" items into a `.Trash` folder inside the sandbox; can be told to refuse some.
