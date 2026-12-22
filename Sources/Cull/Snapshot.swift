@@ -86,6 +86,14 @@ enum Snapshot {
                     default: TrustCheck(.developerID, signer: studio, notarized: index.isMultiple(of: 2))
                     }
                 }
+                if let app = model.apps.first(where: { $0.name == "Studio Reel" }) {
+                    let target = AppInspection(app, listed: true)
+                    let check = TrustCheck(.developerID, signer: studio, previous: old, notarized: true)
+                    let sizes = AppSizes(bundle: app.size, caches: 724_000_000, other: 1_920_000_000)
+                    await draw(InspectAppSheet(model: model, target: target, reviewAfterDismiss: .constant(nil),
+                                               sizes: sizes, check: check), CGSize(width: 580, height: 542),
+                               titleBar: false, to: folder.appending(path: "inspect.png"))
+                }
                 model.checkedAt = .now
                 await draw(ContentView(model: model), window, to: folder.appending(path: "security.png"))
                 if let app = model.apps.first {

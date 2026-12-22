@@ -108,7 +108,8 @@ struct CandidateList: View {
                             app: app, trust: model.trust(for: app),
                             copyCount: model.inventory.copies[app.id]?.count ?? 1,
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
-                            toggle: { model.toggle(app) }, showDetails: { model.detail = app }
+                            toggle: { model.toggle(app) }, showDetails: { model.detail = app },
+                            inspect: { model.inspect([app.url]) }
                         )
                         .onHover { model.hovered = $0 ? app.id : nil }
                     }
@@ -152,6 +153,7 @@ struct CandidateList: View {
         let isHovered: Bool
         let toggle: () -> Void
         let showDetails: () -> Void
+        let inspect: () -> Void
 
         private static let badgeColumn: CGFloat = 40
         private static let inset: CGFloat = 14
@@ -208,6 +210,7 @@ struct CandidateList: View {
             .help(copyCount > 1 ? "View each copy and its location" : app.basisExplanation)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .contextMenu {
+                if copyCount == 1 { Button("Inspect app", action: inspect) }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
             }
             // Keep the warning separate from the button that selects an app for removal.

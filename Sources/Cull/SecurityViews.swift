@@ -45,7 +45,7 @@ extension TrustCheck {
     }
 }
 
-private struct TrustLabel: View {
+struct TrustLabel: View {
     let result: TrustCheck
     var grouped = false
 
