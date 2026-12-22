@@ -28,13 +28,21 @@ public struct AppInspection: Identifiable, Sendable {
         guard let path = localPath(input), let info = bundleInfo(at: path) else { throw Problem.invalidApp }
         // A download with the same ID and an app replaced since the scan are both inspect-only.
         if let match = inventory.first(where: { localPath($0.url) == path }),
-           match.bundleID == info["CFBundleIdentifier"] as? String {
+           match.bundleID == info["CFBundleIdentifier"] as? String,
+           match.version == nil || match.version == info["CFBundleShortVersionString"] as? String {
             return Self(match, listed: true)
         }
         // Inspect downloaded copies without registering them, opening them or reading app data.
         let url = URL(filePath: input.path)
         let name = url.deletingPathExtension().lastPathComponent
         return Self(AppInfo(url: url, name: name, bundleID: nil), listed: false)
+    }
+
+    /// Bundle may cache an older Info.plist across an in-place update. Read this copy again.
+    static func metadataMatches(_ app: AppInfo) -> Bool {
+        guard let path = localPath(app.url), let info = bundleInfo(at: path) else { return false }
+        return app.bundleID == info["CFBundleIdentifier"] as? String
+            && app.version == info["CFBundleShortVersionString"] as? String
     }
 
     /// Check the original spelling before Foundation can collapse a link followed by "..".
