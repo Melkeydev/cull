@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// A Finder drop requests information about one copy. It never adds a path to the inventory.
@@ -24,20 +25,64 @@ public struct AppInspection: Identifiable, Sendable {
 
     public static func resolve(_ urls: [URL], in inventory: [AppInfo]) throws -> Self {
         guard urls.count == 1, let input = urls.first else { throw Problem.oneApp }
-        guard input.isFileURL, input.host == nil || input.host == "" || input.host == "localhost",
-              input.pathExtension.lowercased() == "app" else { throw Problem.invalidApp }
-        let url = input.standardizedFileURL
-        let properties = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .volumeIsLocalKey])
-        guard properties?.isDirectory == true, properties?.isSymbolicLink == false, properties?.volumeIsLocal == true,
-              FileManager.default.isReadableFile(atPath: url.appending(path: "Contents/Info.plist").path)
-        else { throw Problem.invalidApp }
-        // Compare paths, never bundle IDs or display names. The same app might be in Downloads.
-        if let match = inventory.first(where: { $0.url.standardizedFileURL.path == url.path }) {
+        guard let path = localPath(input), let info = bundleInfo(at: path) else { throw Problem.invalidApp }
+        // A download with the same ID and an app replaced since the scan are both inspect-only.
+        if let match = inventory.first(where: { localPath($0.url) == path }),
+           match.bundleID == info["CFBundleIdentifier"] as? String {
             return Self(match, listed: true)
         }
         // Inspect downloaded copies without registering them, opening them or reading app data.
+        let url = URL(filePath: input.path)
         let name = url.deletingPathExtension().lastPathComponent
         return Self(AppInfo(url: url, name: name, bundleID: nil), listed: false)
+    }
+
+    /// Check the original spelling before Foundation can collapse a link followed by "..".
+    private static func localPath(_ url: URL) -> String? {
+        guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
+              url.pathExtension.lowercased() == "app", url.path.hasPrefix("/"),
+              !url.path(percentEncoded: false).contains("\0"),
+              !url.path(percentEncoded: true).lowercased().contains("%2f"),
+              url.baseURL?.relativePath.split(separator: "/").contains("..") != true,
+              !url.relativePath.split(separator: "/").contains("..") else { return nil }
+        let parts = url.path.split(separator: "/").filter { $0 != "." }
+        guard let root = parts.first, !parts.contains("..") else { return nil }
+        let path = "/" + parts.joined(separator: "/")
+        // Darwin exposes these directories through system links to /private.
+        if ["tmp", "var", "etc"].contains(root),
+           let target = try? FileManager.default.destinationOfSymbolicLink(atPath: "/\(root)"),
+           target == "private/\(root)" || target == "/private/\(root)" {
+            return "/private" + path
+        }
+        return path
+    }
+
+    private static func bundleInfo(at path: String) -> [String: Any]? {
+        // Refuse links anywhere in the path, including Contents and the plist itself.
+        let flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK
+        let app = open(path, flags | O_DIRECTORY)
+        guard app >= 0 else { return nil }
+        defer { close(app) }
+        var disk = statfs()
+        guard fstatfs(app, &disk) == 0, disk.f_flags & UInt32(MNT_LOCAL) != 0 else { return nil }
+
+        // Bound the read even for malformed downloads such as a pipe or a huge sparse file.
+        let fd = openat(app, "Contents/Info.plist", flags)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var file = stat()
+        guard fstat(fd, &file) == 0, file.st_mode & S_IFMT == S_IFREG,
+              file.st_size > 0, file.st_size <= 16 * 1024 * 1024 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        guard let data = try? handle.read(upToCount: Int(file.st_size) + 1), data.count == file.st_size,
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        // Older apps may have no bundle identifier.
+        let keys = ["CFBundleIdentifier", "CFBundleExecutable", "CFBundleName", "CFBundleDisplayName"]
+        guard info["CFBundlePackageType"] as? String == "APPL"
+                || keys.contains(where: { (info[$0] as? String)?.isEmpty == false }) else { return nil }
+        return info
     }
 
     public func canReview(in inventory: [AppInfo], policy: RemovalPolicy = RemovalPolicy()) -> Bool {
