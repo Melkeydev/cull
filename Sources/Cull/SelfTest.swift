@@ -12,7 +12,7 @@ enum SelfTest {
     /// it reached the Trash, and puts it back. macOS asks once whether Cull may control Finder,
     /// so this one needs somebody at the screen and is not part of `--selftest`.
     static func runFinder() async -> Bool {
-        let tag = UUID().uuidString.prefix(8).lowercased()
+        let tag = UUID().uuidString.lowercased()
         let folder = URL.homeDirectory.appending(path: "Applications")
         let madeFolder = !FileManager.default.fileExists(atPath: folder.path)
         let app = folder.appending(path: "Cull Finder Test \(tag).app")
@@ -61,7 +61,7 @@ enum SelfTest {
     }
 
     static func run() async -> Bool {
-        let tag = UUID().uuidString.prefix(8).lowercased()
+        let tag = UUID().uuidString.lowercased()
         let name = "Cull Self Test \(tag)"
         let id = "dev.melkey.cull.selftest.\(tag)"
         let folder = URL.homeDirectory.appending(path: "Applications")
@@ -78,6 +78,9 @@ enum SelfTest {
         ]
         var passed = true
         var disposable = [app] + leftovers
+        let policy = RemovalPolicy()
+        guard policy.permitsApp(app), leftovers.allSatisfy(policy.permitsLeftover),
+              !disposable.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return false }
         func check(_ what: String, _ isTrue: Bool) {
             print(isTrue ? "  ok    \(what)" : "  FAIL  \(what)")
             if !isTrue { passed = false }
@@ -122,14 +125,37 @@ enum SelfTest {
             return false
         }
         check("the scan lists the app", true)
+        // Exercise the same handoff as dropping an app onto the window.
+        await model.inspect([found.url])?.value
+        guard let target = model.inspection, target.id == found.id, target.listed else { return false }
+        model.inspection = nil
+        await model.review(only: target)
+        guard let appOnly = model.plan, appOnly.entries.map(\.app.url) == [found.url] else { return false }
+        let expected = Set(leftovers.map(\.path))
+        check("the plan holds its 3 Library files and nothing else",
+              Set(appOnly.entries.flatMap { $0.items.map(\.leftover.url.path) }) == expected)
+        check("only the app is selected by default",
+              appOnly.requests.first?.leftovers.isEmpty == true && appOnly.totalBytes == found.size)
+        guard passed else { return false }
+
+        print("Move just the app and undo")
+        await model.remove(appOnly)
+        guard let single = model.receipts.first, single.items.map(\.original) == [found.url] else { return false }
+        disposable += single.items.map(\.trashed)
+        check("only the app moved", !exists(app) && leftovers.allSatisfy(exists) && model.outcome == nil)
+        check("Undo matches the moved app", model.lastRemoval?.receipts == [single] && model.lastRemoval?.bytes == found.size)
+        check("all 3 Library files are unchanged", files.dropFirst().map { try? Data(contentsOf: $0) } == Array(before.dropFirst()))
+        await model.restore([single])
+        check("the app came back", files.map { try? Data(contentsOf: $0) } == before && model.outcome == nil)
+        check("the first receipt is retired", store.load().isEmpty && !single.items.contains { exists($0.trashed) })
+        guard passed else { return false }
+
         model.selection = [found.id]
         await model.review()
-        let planned = Set(model.plan?.entries.flatMap { $0.items.map(\.leftover.url.path) } ?? [])
-        check("the plan holds its 3 Library files and nothing else", planned == Set(leftovers.map(\.path)))
-        guard var plan = model.plan, plan.entries.map(\.app.url) == [found.url], passed else { return false }
-        check("only the app is selected by default", plan.requests.first?.leftovers.isEmpty == true && plan.totalBytes == found.size)
+        guard var plan = model.plan, plan.entries.map(\.app.url) == [found.url],
+              Set(plan.entries.flatMap { $0.items.map(\.leftover.url.path) }) == expected else { return false }
         for i in plan.entries[0].items.indices { plan.entries[0].items[i].isIncluded = true }
-        check("explicitly included all 3 test files", Set(plan.requests.flatMap(\.leftovers).map(\.path)) == planned)
+        check("explicitly included all 3 test files", Set(plan.requests.flatMap(\.leftovers).map(\.path)) == expected)
         guard passed else { return false }
 
         print("Remove")

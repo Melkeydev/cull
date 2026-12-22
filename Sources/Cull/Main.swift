@@ -66,15 +66,23 @@ enum Main {
         }
     }
 
-    /// `Cull --plan Name…`: what removing those apps would move to the Trash. Read-only.
+    /// Read-only preview for every named copy. Show optional data separately.
     static func printPlan(for names: Set<String>) {
         let installed = AppScanner().scan()
-        let targets = installed.filter { !$0.isCull && names.contains($0.name.lowercased()) }
+        let matched = installed.filter { !$0.isCull && names.contains($0.name.lowercased()) }
+        let kept = Preference.keptApps
+        let policy = RemovalPolicy()
+        let targets = matched.filter { !kept.contains($0) && $0.usage != .running && policy.permitsApp($0.url) }
         let leftovers = LeftoverFinder().find(for: targets, installed: installed)
-        for app in targets {
-            print("\(app.url.path)  \(app.size.fileSize)")
+        for app in matched {
+            if !targets.contains(app) {
+                let reason = kept.contains(app) ? "Kept" : app.usage == .running ? "Running" : "Outside removal folders"
+                print("\(app.url.path)  \(reason)")
+                continue
+            }
+            print("\(app.url.path)  \(app.size.fileSize)  App only by default")
             for leftover in leftovers[app.url] ?? [] {
-                print("    \(leftover.url.path)  \(DiskSize.of(leftover.url).fileSize)")
+                print("    Optional  \(leftover.url.path)  \(DiskSize.of(leftover.url).fileSize)")
             }
         }
     }

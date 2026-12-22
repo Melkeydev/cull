@@ -16,9 +16,8 @@ enum Snapshot {
             let model = isDemo ? AppModel(receiptStore: nil, preferences: nil) : AppModel()
             model.animates = false
             model.isWelcoming = false
-            // A log of its own, beside the pictures, so drawing the screens leaves the real one alone.
-            let log = ActivityLog(file: folder.appending(path: "activity.log"))
-            log.clear()
+            // Never clear an existing log in the chosen output folder.
+            let log = ActivityLog(file: FileManager.default.temporaryDirectory.appending(path: "Cull-\(UUID().uuidString).log"))
             model.activity = log
             if isDemo { model.stage(Demo.apps()) } else { await model.scan() }
             for stop in Welcome.Stop.allCases {
@@ -33,6 +32,8 @@ enum Snapshot {
                 await draw(ContentView(model: model), CGSize(width: 1100, height: 720), to: folder.appending(path: "first.png"))
                 model.search = "Fathom"
                 await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "search.png"))
+                model.search = "no match"
+                await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "search-empty.png"))
                 model.search = ""
             }
             model.selection = Set(model.visible.prefix(4).dropFirst().map(\.id))
@@ -48,6 +49,20 @@ enum Snapshot {
             model.hovered = nil
             await draw(ReviewSheet(model: model, plan: plan), CGSize(width: 640, height: 520),
                        titleBar: false, to: folder.appending(path: "review.png"))
+            if isDemo, let app = model.apps.first(where: { $0.name == "Studio Reel" }) {
+                let cache = Leftover(url: URL.libraryDirectory.appending(path: "Caches/com.example.studioreel"),
+                                     category: "Caches", isSystem: false)
+                let data = Leftover(url: URL.libraryDirectory.appending(path: "Application Support/Studio Reel"),
+                                    category: "Application Support", isSystem: false)
+                let files = [RemovalPlan.Item(leftover: cache, size: 724_000_000),
+                             RemovalPlan.Item(leftover: data, size: 1_920_000_000)]
+                var single = RemovalPlan(entries: [.init(app: app, items: files)])
+                await draw(ReviewSheet(model: model, plan: single), CGSize(width: 640, height: 310),
+                           titleBar: false, to: folder.appending(path: "review-app.png"))
+                single.setUserCachesIncluded(true)
+                await draw(ReviewSheet(model: model, plan: single), CGSize(width: 640, height: 310),
+                           titleBar: false, to: folder.appending(path: "review-cache.png"))
+            }
             // Running apps sort first here, to show how rows that cannot be removed look.
             model.filter = .all
             model.sort = .lastUsed
@@ -132,6 +147,7 @@ enum Snapshot {
                                titleBar: false, to: folder.appending(path: "signer.png"))
                 }
             }
+            log.clear()
             exit(0)
         }
         NSApplication.shared.run()
