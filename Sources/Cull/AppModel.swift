@@ -407,8 +407,19 @@ final class AppModel {
             return
         }
         isRemoving = true
-        let requests = plan.requests
-        let report = await Remover().remove(requests)
+        // A copy, update or new shared file may have appeared while the review was open.
+        let current = await Task.detached { plan.stillMatches(AppScanner().scan()) }.value
+        guard current else {
+            isRemoving = false
+            self.plan = nil
+            selection = []
+            stranded = []
+            outcome = "An app or its files changed during review. Nothing moved. Review the updated list and try again."
+            log(.problem, "Stopped a removal because the selection changed on disk.")
+            await scan()
+            return
+        }
+        let report = await Remover().remove(plan.requests)
         isRemoving = false
         self.plan = nil
 
