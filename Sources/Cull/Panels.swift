@@ -99,7 +99,7 @@ struct OptionPanel: View {
                 }
             case .unreadable: note("The usage log could not be read on this version of macOS.")
             case .noAccess:
-                note("Waiting for Full Disk Access. Add Cull there, then reopen it.")
+                note("Waiting for Full Disk Access. Add \(CullBuild.current.name) there, then reopen it.")
                 Button("Open Privacy settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
                 }
@@ -125,7 +125,7 @@ struct HistoryPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Undo").font(.label)
-                Text("Every app you remove stays here, with its files, until you empty the Trash.")
+                Text("Put an app and its files back while they’re still in the Trash.")
                     .font(.small)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -149,7 +149,7 @@ struct HistoryPanel: View {
                                     .buttonStyle(.plain)
                                     .font(.geist(12, .semibold))
                                     .foregroundStyle(Theme.emberSolid)
-                                    .disabled(model.isRemoving)
+                                    .disabled(!model.canScan)
                             }
                             .padding(.horizontal, 16)
                             .frame(height: 52)

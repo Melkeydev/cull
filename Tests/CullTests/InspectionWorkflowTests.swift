@@ -1,0 +1,145 @@
+import CullCore
+import Foundation
+import Testing
+@testable import Cull
+
+@MainActor @Suite struct InspectionWorkflowTests {
+    /// A private copy of Applications and Library. This model has no preferences or removal store.
+    private struct Fixture {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+        var apps: URL { root.appending(path: "Applications") }
+        var library: URL { root.appending(path: "Library") }
+        @MainActor func model(_ apps: [AppInfo]) -> AppModel {
+            let policy = RemovalPolicy(appRoots: [self.apps], userLibrary: library,
+                                       systemLibrary: root.appending(path: "System"), userTrash: root.appending(path: ".Trash"))
+            let model = AppModel(receiptStore: nil, preferences: nil, policy: policy)
+            model.stage(apps)
+            return model
+        }
+
+        func make(_ name: String, id: String, usage: Usage = .opened(.distantPast),
+                  seconds: Double? = nil, folder: URL? = nil) throws -> AppInfo {
+            let url = (folder ?? apps).appending(path: name + ".app", directoryHint: .isDirectory)
+            let contents = url.appending(path: "Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try PropertyListEncoder().encode(["CFBundleIdentifier": id]).write(to: contents.appending(path: "Info.plist"))
+            return AppInfo(url: url, name: name, bundleID: id, size: 2048, usage: usage, recentUse: seconds)
+        }
+
+        func cleanUp() { try? FileManager.default.removeItem(at: root) }
+    }
+
+    @Test func searchIncludesRecentAndIneligibleAppsWithoutSelectingThem() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let app = try fixture.make("Old", id: "test.example.old")
+        let trial = try fixture.make("Trial", id: "test.example.trial", usage: .opened(.now))
+        let live = try fixture.make("Working", id: "test.example.active", usage: .running)
+        let elsewhere = try fixture.make("Other", id: "test.example.other", folder: fixture.root)
+        let model = fixture.model([app, trial, live, elsewhere])
+        #expect(model.visible == [app])
+        model.toggle(app)
+        model.search = "TRIAL"
+        #expect(model.timelineApps == [trial])
+        #expect(model.hiddenCount == 1)
+        model.toggleAll()
+        #expect(model.selected == [app, trial])
+        model.search = "test.example"
+        #expect(model.visible.count == 4)
+        #expect(model.allSelected)
+        model.toggleCopy(live)
+        model.toggleCopy(elsewhere)
+        #expect(model.selection == [app.id, trial.id])
+        model.search = ""
+        #expect(model.filter == .halfYear)
+        #expect(model.visible == [app])
+        #expect(model.hiddenCount == 1)
+    }
+
+    @Test func inspectionReviewsOnlyTheExactCopyAndPreservesOtherSelections() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let editor = try fixture.make("Editor", id: "test.example.editor")
+        let second = try fixture.make("Second", id: "test.example.editor")
+        let other = try fixture.make("Other", id: "test.example.other")
+        let file = fixture.library.appending(path: "Caches/test.example.editor")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let model = fixture.model([editor, second, other])
+        model.toggle(other)
+        model.mode = .security
+        await model.inspect([second.id])?.value
+        let target = try #require(model.inspection)
+        #expect(target.id == second.id)
+        #expect(!model.canInspect)
+        #expect(model.plan == nil)
+        #expect(model.selection == [other.id])
+        model.inspection = nil
+        await model.review(only: target)
+        #expect(model.plan?.requests.map(\.app) == [second.url])
+        #expect(model.plan?.entries.first?.items.isEmpty == true)
+        #expect(model.plan?.totalBytes == second.size)
+        #expect(model.selection == [other.id])
+        model.plan = nil
+        model.setKept(true, for: editor)
+        await model.review(only: target)
+        #expect(model.plan == nil)
+        #expect(model.selected == [other])
+        #expect(model.timelineApps.count == 2)
+    }
+
+    @Test func droppedDownloadCanNeverBorrowAnInstalledAppsReview() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let a = try fixture.make("Trial", id: "test.example.trial")
+        let download = try fixture.make("Trial", id: "test.example.trial", folder: fixture.root)
+        let model = fixture.model([a])
+        model.toggle(a)
+        await model.inspect([download.url])?.value
+        let target = try #require(model.inspection)
+        #expect(!target.listed)
+        model.inspection = nil
+        await model.review(only: target)
+        #expect(model.plan == nil)
+        #expect(model.selection == [a.id])
+        await model.inspect([a.url, download.url])?.value
+        #expect(model.inspectionProblem != nil)
+        #expect(!model.isInspecting)
+    }
+
+    @Test func bothCopiesShowSharedUsageAndTheGroupHasOneSecurityWarning() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let a = try fixture.make("Editor", id: "test.example.editor", usage: .opened(.now), seconds: 80)
+        let b = try fixture.make("Second", id: "test.example.EDITOR", usage: .opened(.now), seconds: 80)
+        let model = fixture.model([a, b])
+        #expect(model.sharedActivity(for: a)?.contains("across these copies") == true)
+        #expect(model.sharedActivity(for: b)?.contains("across these copies") == true)
+        model.checks[a.id] = TrustCheck(.apple)
+        model.checks[b.id] = TrustCheck(.invalid)
+        model.setKept(true, for: b)
+        #expect(model.reviewCount == 1)
+        model.apps = [b]
+        #expect(model.sharedActivity(for: b) == nil)
+    }
+
+    @Test func aReviewBlocksASecondReviewAndNeverSelectsOptionalFiles() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let a = try fixture.make("Player", id: "test.example.player")
+        let b = try fixture.make("Editor", id: "test.example.editor")
+        let file = fixture.library.appending(path: "Caches/test.example.player")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let model = fixture.model([a, b])
+        model.toggle(a)
+        await model.review()
+        let plan = try #require(model.plan)
+        #expect(plan.entries.first?.items.count == 1)
+        #expect(plan.requests.first?.leftovers.isEmpty == true)
+        #expect(!model.canInspect && !model.canScan)
+        await model.review(only: AppInspection(b, listed: true))
+        #expect(model.plan?.id == plan.id)
+        model.setKept(true, for: a)
+        #expect(model.plan == nil)
+        #expect(model.canScan)
+    }
+}

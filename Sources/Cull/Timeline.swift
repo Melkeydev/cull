@@ -42,7 +42,7 @@ struct Timeline: View {
             .gesture(SpatialTapGesture().onEnded { tap in
                 guard let app = dust.app(at: tap.location) else { return }
                 if model.mode == .unused {
-                    model.toggle(app)
+                    model.activate(app)
                 } else {
                     model.detail = app
                 }

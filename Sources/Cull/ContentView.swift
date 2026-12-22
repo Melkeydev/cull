@@ -185,11 +185,32 @@ struct ContentView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
+            if let removal = model.lastRemoval { undoAction(removal) }
             if model.mode == .unused { removalFooter } else { securityFooter }
         }
         .animation(.snappy(duration: 0.25), value: model.selection)
         .padding(.horizontal, Theme.gutter)
         .frame(height: 76)
+    }
+
+    /// An inspection can lead to removal from either tab, even with other apps selected.
+    private func undoAction(_ removal: Removal) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.emberSolid).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(removal.count == 1 ? "Moved 1 app to Trash" : "Moved \(removal.count) apps to Trash").font(.label)
+                Text(removal.bytes.fileSize).font(.geistMono(12)).foregroundStyle(Theme.secondary)
+            }
+            Button(model.isRemoving ? "Putting back" : "Undo") { Task { await model.restore(removal.receipts) } }
+                .buttonStyle(SecondaryButtonStyle())
+                .keyboardShortcut("z")
+                .disabled(!model.canScan)
+            IconButton(symbol: "xmark", label: "Dismiss this message. Undo stays in the top bar.") {
+                model.lastRemoval = nil
+            }
+        }
+        .fixedSize()
+        .padding(.trailing, 8)
     }
 
     @ViewBuilder
@@ -209,22 +230,7 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
-        } else if let removal = model.lastRemoval {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Theme.emberSolid)
-                .accessibilityHidden(true)
-            Text(removal.count == 1 ? "Moved 1 app to the Trash" : "Moved \(removal.count) apps to the Trash")
-                .font(.label)
-            Text(removal.bytes.fileSize)
-                .font(.geistMono(14))
-                .foregroundStyle(Theme.secondary)
-            if !removal.receipts.isEmpty {
-                Button(model.isRemoving ? "Putting back" : "Undo") { Task { await model.restore(removal.receipts) } }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .keyboardShortcut("z")
-                    .disabled(model.isRemoving)
-            }
-        } else {
+        } else if model.lastRemoval == nil {
             Text("Select apps to review what would move to the Trash. Nothing moves until you confirm.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
@@ -238,7 +244,9 @@ struct ContentView: View {
 
     @ViewBuilder
     private var securityFooter: some View {
-        Text(model.historyProblem ?? "Checks run on this Mac. Signing and notarization can’t guarantee an app is safe.")
+        Text(model.historyProblem ?? (model.lastRemoval == nil
+            ? "Checks run on this Mac. Signing and notarization can’t guarantee an app is safe."
+            : "A signature can’t guarantee safety."))
             .font(.body)
             .foregroundStyle(model.historyProblem == nil ? Theme.secondary : Theme.emberSolid)
         Spacer()
