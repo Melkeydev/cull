@@ -15,11 +15,11 @@ enum Nudge {
     /// Turns the reminder on. Returns nil, or a sentence saying why it could not.
     static func enable() async -> String? {
         guard Bundle.main.bundleIdentifier != nil else {
-            return "The reminder needs Cull to be running as an app."
+            return "The reminder needs \(CullBuild.current.name) to be running as an app."
         }
         let isAllowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false
         guard isAllowed else {
-            return "Notifications are off for Cull. Allow them in System Settings, then turn this on again."
+            return "Notifications are off for \(CullBuild.current.name). Allow them in System Settings, then turn this on again."
         }
         return install() ? nil : "macOS did not accept the reminder job."
     }
@@ -69,7 +69,7 @@ enum Nudge {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .authorized else {
-            say("Notifications are not allowed for Cull, so none was posted.")
+            say("Notifications are not allowed for \(CullBuild.current.name), so none was posted.")
             return
         }
         if Preference.keepsLog { ActivityLog().record(.reminder, "Notification posted: \(message.title) \(message.body)") }

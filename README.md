@@ -44,6 +44,9 @@ locally and flags a change in the signing team at the same path. A valid signatu
 then drag `Cull.app` into Applications. Open it from there. The
 [release notes](https://github.com/Melkeydev/cull/releases/latest) include verification instructions.
 
+Already using Cull? **Cull → About Cull** shows your version. To update, quit Cull and
+replace it with the latest download, rerun the installer or use `brew upgrade cull`.
+
 <details>
 <summary>Terminal installer</summary>
 
@@ -93,12 +96,11 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 </details>
 
 <details>
-<summary>Tested Macs, updates and uninstalling</summary>
+<summary>Tested Macs and uninstalling</summary>
 
 | | |
 |---|---|
 | **Checked on** | The [Install workflow](.github/workflows/install.yml) tested the beta on macOS 15 and 26 on Apple silicon and macOS 15 on Intel. It installs Cull, then removes and restores a throwaway app. macOS 14 remains untested. |
-| **Update** | Quit Cull. Replace the app with a fresh download, rerun the installer or use `brew upgrade cull`, depending on how you installed it. |
 | **Uninstall** | Turn off Reminder if enabled, then quit Cull. Drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
 
 </details>

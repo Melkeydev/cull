@@ -27,6 +27,6 @@ public enum NudgeAgent {
         guard !idle.isEmpty else { return nil }
         let size = idle.reduce(0) { $0 + $1.size }.formatted(.byteCount(style: .file))
         let count = idle.count == 1 ? "1 app" : "\(idle.count) apps"
-        return ("\(count) unused for \(idleLabel) or more", "They take up \(size). Open Cull to review them.")
+        return ("\(count) unused for \(idleLabel) or more", "They take up \(size). Open \(CullBuild.current.name) to review them.")
     }
 }

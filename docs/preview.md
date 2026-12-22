@@ -47,4 +47,8 @@ history and Undo records. **Move to Trash acts on real files.** For a disposable
 `"build/Cull Preview.app/Contents/MacOS/Cull Preview" --selftest`. It creates its own sample
 app and checks both removal choices through the real Trash and Undo.
 
+Choose **About Cull Preview** in the app menu to identify this build. **View Latest
+Release on GitHub** opens the official release page in your browser only when clicked.
+There’s no automatic update check.
+
 [How it works](how-it-works.md) · [Why these changes](research.md) · [Test instructions](../CONTRIBUTING.md)

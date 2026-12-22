@@ -147,6 +147,9 @@ file. Review app names and paths before sharing any log.
 Cull Preview uses separate preferences, `Cull Preview` support and log folders, and a
 `dev.melkey.CullPreview.nudge` job. It works with real apps and the same macOS Trash.
 
+Choose **View Latest Release on GitHub** from the app menu to open the public release
+page in your browser. Cull sends no app inventory or version information with the link.
+
 ## Why it is quick
 
 The scan reads Spotlight in process and inspects apps in parallel. When a size is missing,
