@@ -69,7 +69,7 @@ enum Main {
     /// `Cull --plan Name…`: what removing those apps would move to the Trash. Read-only.
     static func printPlan(for names: Set<String>) {
         let installed = AppScanner().scan()
-        let targets = installed.filter { names.contains($0.name.lowercased()) }
+        let targets = installed.filter { !$0.isCull && names.contains($0.name.lowercased()) }
         let leftovers = LeftoverFinder().find(for: targets, installed: installed)
         for app in targets {
             print("\(app.url.path)  \(app.size.fileSize)")
@@ -124,7 +124,7 @@ struct CullApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("Cull", id: "main") {
+        Window(CullBuild.current.name, id: "main") {
             ContentView(model: model)
                 .frame(minWidth: 940, minHeight: 600)
                 .task { await model.start() }
@@ -145,10 +145,6 @@ struct CullApp: App {
 }
 
 extension AppInfo {
-    var isCull: Bool {
-        url == Bundle.main.bundleURL || bundleID?.lowercased() == "dev.melkey.cull"
-    }
-
     var screenTimeText: String? {
         guard let recentUse else { return nil }
         if recentUse < 60 { return "<1 min" }

@@ -19,7 +19,7 @@ public struct ActivityLog: Sendable {
     /// file is kept, so the log never holds much more than twice this.
     public var limit: Int
 
-    public init(file: URL = .libraryDirectory.appending(path: "Logs/Cull/activity.log"), limit: Int = 1_000_000) {
+    public init(file: URL = CullBuild.current.log, limit: Int = 1_000_000) {
         self.file = file
         self.limit = limit
     }

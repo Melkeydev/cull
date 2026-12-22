@@ -107,6 +107,7 @@ struct Matcher {
     func claims(_ original: String, in directory: String) -> Bool {
         let entry = original.lowercased()
         let stem = Self.stem(entry)
+        guard !CullBuild.protectedNames.contains(stem) else { return false }
         if let id {
             if directory == "Group Containers" {
                 return entry == "group.\(id)" || Self.isTeamPrefixed(original, id: id)

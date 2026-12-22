@@ -100,7 +100,7 @@ struct ContentView: View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 BrandMark()
-                Text("Cull").font(.geist(15, .semibold))
+                Text(CullBuild.current.name).font(.geist(15, .semibold))
             }
             HStack(spacing: 20) {
                 ModeTab(title: "Unused apps", isSelected: model.mode == .unused) { model.mode = .unused }

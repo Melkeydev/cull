@@ -4,10 +4,14 @@
 
 ```sh
 ./scripts/bundle.sh                                # builds build/Cull.app
+./scripts/bundle.sh --preview                      # builds build/Cull Preview.app
 swift test                                         # the core, against throwaway folders
 build/Cull.app/Contents/MacOS/Cull --selftest      # removal and undo, against a throwaway app
 build/Cull.app/Contents/MacOS/Cull --snapshot out  # draws every screen to PNG files
 ```
+
+Run the ad hoc signed preview with `open "build/Cull Preview.app"`. It has separate preferences,
+logs, undo receipts, signing history and reminders. Cleanup still moves real apps to the Trash.
 
 macOS 14 or newer and the Swift 6 toolchain. There are no dependencies and a change that adds one
 needs a strong reason.
