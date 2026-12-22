@@ -29,7 +29,7 @@ struct IntroStage: View {
                 ForEach(placed) { item in
                     VStack(spacing: 3) {
                         Text(item.app.name).font(.geist(12, .medium)).lineLimit(1)
-                        Text(item.app.usage == .never ? "never opened" : item.app.lastUsedText().lowercased())
+                        Text(item.app.usage == .never ? "no use record" : item.app.lastUsedText().lowercased())
                             .font(.geistMono(10))
                             .foregroundStyle(Theme.secondary)
                     }
@@ -76,10 +76,10 @@ struct UndoStage: View {
                     .accessibilityHidden(true)
             }
             Spacer().frame(height: 24)
-            Text(isGone ? "\(app.name) is in the Trash" : hasComeBack ? "\(app.name) is back, files and all" : app.name)
+            Text(isGone ? "\(app.name) is in the Trash" : hasComeBack ? "\(app.name) is back" : app.name)
                 .font(.geist(15, .medium))
                 .lineLimit(1)
-            Text(isGone ? "with the files it left behind" : "\(app.size.fileSize) · \(app.usage == .never ? "never opened" : "last used " + app.lastUsedText().lowercased())")
+            Text(isGone ? "with any files you chose" : "\(app.size.fileSize) · \(app.usage == .never ? "no use record" : "last used " + app.lastUsedText().lowercased())")
                 .font(.geistMono(11))
                 .foregroundStyle(Theme.secondary)
                 .padding(.top, 3)

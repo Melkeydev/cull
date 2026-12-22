@@ -67,6 +67,7 @@ struct CopiesSheet: View {
 struct CandidateList: View {
     @Bindable var model: AppModel
     @State private var showingKept = false
+    @FocusState private var searchFocused: Bool
 
     private static let lastUsedWidth: CGFloat = 92
     private static let sizeWidth: CGFloat = 72
@@ -74,16 +75,46 @@ struct CandidateList: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.secondary)
-                    .accessibilityHidden(true)
-                TextField("Find an app", text: $model.search)
+                Button { searchFocused = true } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.secondary)
+                }
+                .accessibilityLabel("Search all apps").help("Search all apps (⌘F)")
+                .buttonStyle(.plain).keyboardShortcut("f")
+                TextField("Search all apps", text: $model.search)
                     .textFieldStyle(.plain)
                     .font(.body)
-                Text("Sorted: \(model.sortDescription)")
-                    .font(.small)
-                    .foregroundStyle(Theme.secondary)
+                    .focused($searchFocused)
+                    .onExitCommand { model.search = ""; searchFocused = false }
+                if !model.search.isEmpty {
+                    Button {
+                        model.search = ""
+                        searchFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+                if model.isSearching {
+                    Text("All apps").font(.small).foregroundStyle(Theme.secondary)
+                } else {
+                    Menu {
+                        Picker("Unused for at least", selection: $model.filter) {
+                            ForEach(IdleFilter.stops) { filter in
+                                Text(filter.label).tag(filter)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        Text(model.filter == .all ? "All apps" : "Unused \(model.filter.label)+")
+                            .font(.geist(12, .medium))
+                    }
+                    .fixedSize()
+                    .menuStyle(.borderlessButton)
+                    .help("Choose how long an app must be unused")
+                }
             }
             .padding(.horizontal, 14)
             .frame(height: 42)
@@ -122,6 +153,7 @@ struct CandidateList: View {
                         Row(
                             app: app, trust: model.trust(for: app),
                             copyCount: model.inventory.copies[app.id]?.count ?? 1,
+                            isRemovable: model.removable.contains(app.id),
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
                             isKept: model.isKept(app), toggleKeep: { model.setKept(!model.isKept(app), for: app) },
                             toggle: { model.toggle(app) }, showDetails: { model.detail = app },
@@ -130,12 +162,27 @@ struct CandidateList: View {
                         .onHover { model.hovered = $0 ? app.id : nil }
                     }
                     if model.visible.isEmpty && !model.isScanning {
-                        let message = model.kept.isEmpty ? "Nothing has been unused that long." : "No more apps to suggest at this cutoff."
-                        Text(model.search.isEmpty ? message : "No app matches that name.")
-                            .font(.body)
-                            .foregroundStyle(Theme.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
+                        VStack(alignment: .leading, spacing: 14) {
+                            if model.isSearching {
+                                Text("No app matches this search.")
+                                Button("Clear search") { model.search = "" }
+                                    .buttonStyle(SecondaryButtonStyle())
+                            } else if model.filter != .all && !model.apps.isEmpty {
+                                Text("No apps to review at this cutoff.")
+                                Button("See all apps by size") {
+                                    model.filter = .all
+                                    model.sort = .size
+                                    model.ascending = false
+                                }
+                                .buttonStyle(SecondaryButtonStyle())
+                            } else {
+                                Text("No apps found. Try rescanning.")
+                            }
+                        }
+                        .font(.body)
+                        .foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(20)
                     }
                 }
             }
@@ -166,6 +213,7 @@ struct CandidateList: View {
         let app: AppInfo
         let trust: TrustCheck?
         let copyCount: Int
+        let isRemovable: Bool
         let isSelected: Bool
         let isHovered: Bool
         let isKept: Bool
@@ -195,7 +243,7 @@ struct CandidateList: View {
                             .frame(width: 16)
                     } else {
                         Checkbox(isOn: isSelected)
-                            .opacity(isRunning ? 0.35 : 1)
+                            .opacity(isRemovable ? 1 : 0.3)
                     }
                     AppIcon(url: app.url, size: 28)
                         .padding(.horizontal, 10)
@@ -211,7 +259,8 @@ struct CandidateList: View {
                             if copyCount > 1 {
                                 Text("\(copyCount) copies ›").foregroundStyle(Theme.emberSolid)
                             } else {
-                                Text(app.evidenceText).foregroundStyle(Theme.secondary).minimumScaleFactor(0.9)
+                                Text(isRemovable || isRunning ? app.evidenceText : "Finder only")
+                                    .foregroundStyle(Theme.secondary).minimumScaleFactor(0.9)
                             }
                         }
                         .font(.small)
@@ -228,14 +277,15 @@ struct CandidateList: View {
                         .font(.geistMono(12))
                         .frame(width: CandidateList.sizeWidth, alignment: .trailing)
                 }
-                .foregroundStyle(isRunning ? Theme.secondary : Theme.text)
+                .foregroundStyle(copyCount == 1 && !isRemovable ? Theme.secondary : Theme.text)
                 .padding(.horizontal, Self.inset)
                 .frame(height: 54)
                 .background(isHovered ? Theme.hover : .clear)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(copyCount > 1 ? "View each copy and its location" : app.basisExplanation)
+            .help(copyCount > 1 ? "View each copy and its location" :
+                isRemovable || isRunning ? app.basisExplanation : "This app is outside the folders Cull can remove from.")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAction(named: Text(keepTitle), toggleKeep)
             .contextMenu {

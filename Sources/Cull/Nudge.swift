@@ -54,7 +54,10 @@ enum Nudge {
         if UserDefaults.standard.bool(forKey: Preference.history), let history = try? UsageHistory.read() {
             scanner.history = history
         }
-        let apps = AppInventory(scanner.scan().filter { !$0.isCull }).apps
+        let installed = scanner.scan().filter { !$0.isCull }
+        let policy = RemovalPolicy()
+        let eligible = Set(installed.filter { $0.usage != .running && policy.permitsApp($0.url) }.map(\.id))
+        let apps = AppInventory(installed).suggestions(eligible: eligible)
         guard let message = NudgeAgent.message(
             for: apps, idleDays: idleDays, idleLabel: idleLabel, excluding: Preference.keptApps
         ) else {

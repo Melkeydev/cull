@@ -197,6 +197,9 @@ struct ContentView: View {
         if !selected.isEmpty {
             Text(selected.count == 1 ? "1 app selected" : "\(selected.count) apps selected")
                 .font(.label)
+            if model.hiddenCount > 0 {
+                Text("\(model.hiddenCount) hidden by filter").font(.small).foregroundStyle(Theme.secondary)
+            }
             Text(selected.reduce(0) { $0 + $1.size }.fileSize)
                 .font(.geistMono(14))
                 .foregroundStyle(Theme.emberSolid)
@@ -221,12 +224,12 @@ struct ContentView: View {
                     .disabled(model.isRemoving)
             }
         } else {
-            Text("Click an app on the timeline or in the list to select it. Whatever you remove can be put back with Undo.")
+            Text("Select apps to review what would move to the Trash. Nothing moves until you confirm.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
         }
         Spacer()
-        Button("Review and remove") { Task { await model.review() } }
+        Button("Review selection") { Task { await model.review() } }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(selected.isEmpty)
             .keyboardShortcut(.delete)

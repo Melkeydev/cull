@@ -159,7 +159,7 @@ extension AppInfo {
     func lastUsedText(now: Date = .now) -> String {
         switch usage {
         case .running: return "In use"
-        case .never: return "Never"
+        case .never: return "Unknown"
         case .opened(let date), .activity(let date):
             let days = Int(now.timeIntervalSince(date) / 86_400)
             switch days {
@@ -180,12 +180,12 @@ extension AppInfo {
             screenTimeText.map { "Screen Time, \($0) lately" } ?? "Open record"
         case .activity: "File activity"
         case .never:
-            installed.map { "Never opened, here since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
-                ?? "Never opened"
+            installed.map { "No record, here since \($0.formatted(.dateTime.month(.abbreviated).year()))" }
+                ?? "No record"
         }
     }
 
-    /// The evidence as the list's second line, where the "last used" column already says "Never".
+    /// The evidence as the list's second line, where the "last used" column already says "Unknown".
     var evidenceText: String {
         if let time = screenTimeText { return "Screen Time · \(time)" }
         let prefix = place.map { "\($0) · " } ?? ""
@@ -211,7 +211,7 @@ extension AppInfo {
                 ? "The last time macOS recorded this app being opened."
                 : "From the Mac's Screen Time history, which covers the last few weeks."
         case .activity: "macOS has no newer record of this app being opened. This is the last time the app wrote to its own settings or caches."
-        case .never: "There is no record of this app being opened and it has never saved any settings. The date is the older of when it was added to this Mac and when its bundle last changed."
+        case .never: "Cull found no recent activity or record of this app opening. An estimated installation date is used when available."
         }
     }
 }
