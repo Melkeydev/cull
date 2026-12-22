@@ -1,15 +1,26 @@
 import Foundation
 
-/// A path can point to a different item by the time someone finishes reviewing.
-private struct FileIdentity: Sendable, Equatable {
-    let device: dev_t
-    let inode: ino_t
+/// A path can be reused during review or in the Trash. Creation time helps catch reused inodes.
+struct FileIdentity: Codable, Sendable, Hashable {
+    private let device: dev_t
+    private let inode: ino_t
+    private let birthSeconds: time_t
+    private let birthNanoseconds: Int
 
     init?(_ url: URL) {
         var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return nil }
+        guard url.isFileURL, url.host?.isEmpty != false, !url.path.contains("\0"),
+              lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return nil }
         device = info.st_dev
         inode = info.st_ino
+        birthSeconds = info.st_birthtimespec.tv_sec
+        birthNanoseconds = info.st_birthtimespec.tv_nsec
+    }
+
+    /// Permission errors and dangling links do not make a destination free.
+    static func isAbsent(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) != 0 && errno == ENOENT
     }
 }
 

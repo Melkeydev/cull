@@ -6,10 +6,23 @@ public struct Receipt: Codable, Identifiable, Sendable, Hashable {
     public struct Item: Codable, Sendable, Hashable {
         public let original: URL
         public let trashed: URL
+        // Older JSON has paths alone. Never infer a missing identity when decoding it.
+        let identity: FileIdentity?
 
         public init(original: URL, trashed: URL) {
             self.original = original
             self.trashed = trashed
+            identity = FileIdentity(trashed)
+        }
+
+        init?(original: URL, trashed: URL, matching source: FileIdentity) {
+            self.init(original: original, trashed: trashed)
+            guard identity == source else { return nil }
+        }
+
+        func matches(_ url: URL) -> Bool {
+            guard let identity else { return false }
+            return FileIdentity(url) == identity
         }
     }
 
@@ -28,14 +41,14 @@ public struct Receipt: Codable, Identifiable, Sendable, Hashable {
         self.items = items
     }
 
-    /// True while the bundle is still in the Trash and nothing has taken its old place.
-    public var canRestore: Bool {
-        guard let bundle = items.first else { return false }
-        return Self.exists(bundle.trashed) && !Self.exists(bundle.original)
-    }
+    /// Path-only receipts stay visible for a manual check in Finder.
+    public var requiresManualRestore: Bool { items.contains { $0.identity == nil } }
 
-    static func exists(_ url: URL) -> Bool {
-        (try? url.checkResourceIsReachable()) == true
+    /// List a removal while its bundle can still be put back, automatically or in Finder.
+    public var canRestore: Bool {
+        guard let bundle = items.first, FileIdentity.isAbsent(bundle.original),
+              let current = FileIdentity(bundle.trashed) else { return false }
+        return bundle.identity == nil || bundle.identity == current
     }
 }
 
