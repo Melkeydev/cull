@@ -105,11 +105,14 @@ enum SelfTest {
         }
         let before = files.map { try? Data(contentsOf: $0) }
 
-        let model = AppModel()
+        // The same model as the window, with a private log and Undo history for this run.
+        let session = FileManager.default.temporaryDirectory.appending(path: "cull-selftest-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: session) }
+        let store = ReceiptStore(file: session.appending(path: "receipts.json"))
+        let model = AppModel(receiptStore: store)
         model.animates = false
         model.isWelcoming = false
-        let log = ActivityLog(file: FileManager.default.temporaryDirectory.appending(path: "cull-selftest-\(tag)/activity.log"))
-        defer { try? FileManager.default.removeItem(at: log.file.deletingLastPathComponent()) }
+        let log = ActivityLog(file: session.appending(path: "activity.log"))
         model.activity = log
 
         print("Scan and review")
@@ -123,7 +126,11 @@ enum SelfTest {
         await model.review()
         let planned = Set(model.plan?.entries.flatMap { $0.items.map(\.leftover.url.path) } ?? [])
         check("the plan holds its 3 Library files and nothing else", planned == Set(leftovers.map(\.path)))
-        guard let plan = model.plan, plan.entries.map(\.app.url) == [found.url], passed else { return false }
+        guard var plan = model.plan, plan.entries.map(\.app.url) == [found.url], passed else { return false }
+        check("only the app is selected by default", plan.requests.first?.leftovers.isEmpty == true && plan.totalBytes == found.size)
+        for i in plan.entries[0].items.indices { plan.entries[0].items[i].isIncluded = true }
+        check("explicitly included all 3 test files", Set(plan.requests.flatMap(\.leftovers).map(\.path)) == planned)
+        guard passed else { return false }
 
         print("Remove")
         await model.remove(plan)
@@ -134,13 +141,14 @@ enum SelfTest {
         check("every piece is in the Trash", receipt?.items.allSatisfy { exists($0.trashed) && $0.trashed.path.contains("/.Trash") } == true)
         check("nothing was reported as failed", model.outcome == nil)
         guard let receipt else { return false }
+        check("the private Undo history contains just this receipt", store.load() == [receipt])
 
         print("Undo")
         await model.restore([receipt])
         check("every piece is back where it was", (disposable.prefix(4)).allSatisfy(exists))
         check("the files hold what they held", files.map { try? Data(contentsOf: $0) } == before)
         check("nothing is left in the Trash", !receipt.items.contains { exists($0.trashed) })
-        check("the receipt is retired", !model.receipts.contains { $0.id == receipt.id })
+        check("the receipt is retired", !model.receipts.contains { $0.id == receipt.id } && store.load().isEmpty)
         check("nothing was reported as failed", model.outcome == nil)
 
         if model.keepsLog {
