@@ -50,9 +50,9 @@ enum HistoryStatus: Equatable {
 
 /// The removal that just happened, kept on screen so it can be undone in one click.
 struct Removal {
-    let count: Int
-    let bytes: Int64
     let receipts: [Receipt]
+    var count: Int { receipts.count }
+    var bytes: Int64 { receipts.reduce(0) { $0 + $1.bytes } }
 }
 
 @MainActor @Observable
@@ -296,6 +296,15 @@ final class AppModel {
         }
     }
 
+    /// A read-only row still has something useful to show.
+    func activate(_ app: AppInfo) {
+        if inventory.copies[app.id] == nil && (!removable.contains(app.id) || isKept(app)) {
+            inspect([app.url])
+        } else {
+            toggle(app)
+        }
+    }
+
     func toggle(_ app: AppInfo) {
         if inventory.copies[app.id] != nil {
             inspectingCopies = app
@@ -351,6 +360,11 @@ final class AppModel {
         }.value
         apps = found.filter { !$0.isCull }
         Icons.keep(Set(apps.map(\.url)))
+        receipts = receipts.filter(\.canRestore)
+        if let lastRemoval {
+            let available = lastRemoval.receipts.filter(receipts.contains)
+            self.lastRemoval = available.isEmpty ? nil : Removal(receipts: available)
+        }
         isScanning = false
         if wantsHistory != usesHistory {
             await scan()
@@ -426,7 +440,7 @@ final class AppModel {
         // A cancelled prompt or a failed data move may have left most of the selection in place.
         let moved = report.receipts
         if !moved.isEmpty {
-            lastRemoval = Removal(count: moved.count, bytes: moved.reduce(0) { $0 + $1.bytes }, receipts: moved)
+            lastRemoval = Removal(receipts: moved)
             keep(moved + receipts)
         }
         if !report.failed.isEmpty {

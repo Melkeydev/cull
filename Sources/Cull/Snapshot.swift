@@ -72,9 +72,22 @@ enum Snapshot {
             model.filter = .halfYear
             model.selection = []
             let sample = Receipt(appName: "Sample App", bytes: 1_240_000_000, items: [])
-            model.lastRemoval = Removal(count: 2, bytes: 1_610_000_000, receipts: [sample])
             model.receipts = [sample, Receipt(date: .now.addingTimeInterval(-3 * 86_400), appName: "Another App", bytes: 370_000_000, items: [])]
+            model.lastRemoval = Removal(receipts: model.receipts)
             await draw(ContentView(model: model), window, to: folder.appending(path: "undo.png"))
+            if isDemo {
+                model.selection = Set(model.idle.prefix(3).map(\.id))
+                model.search = "Draft"
+                await draw(ContentView(model: model), CGSize(width: 940, height: 600),
+                           to: folder.appending(path: "undo-selection.png"))
+                model.mode = .security
+                await draw(ContentView(model: model), CGSize(width: 940, height: 600),
+                           to: folder.appending(path: "undo-security.png"))
+                model.mode = .unused
+                model.selection = []
+                model.search = ""
+            }
+            model.lastRemoval = nil
             await draw(HStack(alignment: .top, spacing: 16) {
                 OptionPanel(model: model, option: .screenTime)
                 OptionPanel(model: model, option: .reminder)

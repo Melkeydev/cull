@@ -8,6 +8,19 @@ extension AppModel {
             && inspectingCopies == nil && detail == nil && !isWelcoming
     }
 
+    /// Screen Time belongs to an identifier, including when a non-primary copy is dropped.
+    func sharedActivity(for app: AppInfo) -> String? {
+        guard app.usage != .running, let id = app.bundleID?.lowercased(), !id.isEmpty,
+              apps.contains(where: { $0.id != app.id && $0.bundleID?.lowercased() == id }) else { return nil }
+        if let time = app.screenTimeText {
+            return "Screen Time recorded \(time) across these copies. It can’t tell which one you used."
+        }
+        if case .activity = app.usage {
+            return "File activity \(app.lastUsedText().lowercased()) may belong to another copy."
+        }
+        return nil
+    }
+
     func chooseApp() {
         guard canInspect else { return }
         let picker = NSOpenPanel()
@@ -24,11 +37,12 @@ extension AppModel {
     }
 
     /// A single, read-only path into inspection for Finder, the file picker and list rows.
-    func inspect(_ urls: [URL]) {
-        guard canInspect else { return }
+    @discardableResult
+    func inspect(_ urls: [URL]) -> Task<Void, Never>? {
+        guard canInspect else { return nil }
         isInspecting = true
         let inventory = apps
-        Task {
+        return Task {
             let attempt = await Task.detached(priority: .userInitiated) {
                 Result { try AppInspection.resolve(urls, in: inventory) }
             }.value
@@ -84,13 +98,18 @@ struct InspectAppSheet: View {
                                 .font(.body).foregroundStyle(Theme.secondary)
                         }
                         if target.listed {
-                            HStack {
-                                Text("Last used").foregroundStyle(Theme.secondary)
-                                Text(app.lastUsedText()).fontWeight(.medium)
-                                Text("·  \(app.basisText)").foregroundStyle(Theme.secondary)
+                            if let shared = model.sharedActivity(for: app) {
+                                Text(shared).font(.body).foregroundStyle(Theme.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                HStack {
+                                    Text("Last used").foregroundStyle(Theme.secondary)
+                                    Text(app.lastUsedText()).fontWeight(.medium)
+                                    Text("·  \(app.basisText)").foregroundStyle(Theme.secondary)
+                                }
+                                .font(.body)
+                                .help(app.basisExplanation)
                             }
-                            .font(.body)
-                            .help(app.basisExplanation)
                         }
                     }
                     Hairline()

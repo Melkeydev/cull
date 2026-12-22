@@ -155,13 +155,7 @@ struct CandidateList: View {
                             isRemovable: model.removable.contains(app.id),
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
                             isKept: model.isKept(app), toggleKeep: { model.setKept(!model.isKept(app), for: app) },
-                            toggle: {
-                                if model.inventory.copies[app.id] == nil && (!model.removable.contains(app.id) || model.isKept(app)) {
-                                    model.inspect([app.url])
-                                } else {
-                                    model.toggle(app)
-                                }
-                            }, showDetails: { model.detail = app },
+                            toggle: { model.activate(app) }, showDetails: { model.detail = app },
                             inspect: { model.inspect([app.url]) }
                         )
                         .onHover { model.hovered = $0 ? app.id : nil }
@@ -294,9 +288,13 @@ struct CandidateList: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAction(named: Text(keepTitle), toggleKeep)
             .contextMenu {
-                if copyCount == 1 { Button("Inspect app", action: inspect) }
+                if copyCount > 1 {
+                    Button("View copies", action: toggle)
+                } else {
+                    Button("Inspect app", action: inspect)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+                }
                 Button(keepTitle, action: toggleKeep)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
             }
             // Independent controls. Neither action can select this row for removal.
             .overlay(alignment: .bottomTrailing) {
