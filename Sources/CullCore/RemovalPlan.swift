@@ -1,8 +1,22 @@
 import Foundation
 
+/// A path can point to a different item by the time someone finishes reviewing.
+private struct FileIdentity: Sendable, Equatable {
+    let device: dev_t
+    let inode: ino_t
+
+    init?(_ url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
+    }
+}
+
 /// A new review always starts with the selected app bundles alone. Even caches can hold user data.
 public struct RemovalPlan: Identifiable, Sendable {
     public struct Item: Identifiable, Sendable {
+        fileprivate let identity: FileIdentity?
         public let leftover: Leftover
         public let size: Int64
         public var isIncluded = false
@@ -10,18 +24,21 @@ public struct RemovalPlan: Identifiable, Sendable {
         public var isUserCache: Bool { !leftover.isSystem && leftover.category == "Caches" }
 
         public init(leftover: Leftover, size: Int64) {
+            identity = FileIdentity(leftover.url)
             self.leftover = leftover
             self.size = size
         }
     }
 
     public struct Entry: Identifiable, Sendable {
+        fileprivate let identity: FileIdentity?
         public let app: AppInfo
         public var items: [Item]
         public var id: URL { app.url }
         public var includedCount: Int { items.filter(\.isIncluded).count }
 
         public init(app: AppInfo, items: [Item]) {
+            identity = FileIdentity(app.url)
             self.app = app
             self.items = items
         }
@@ -47,6 +64,30 @@ public struct RemovalPlan: Identifiable, Sendable {
     public mutating func keepAllFiles() {
         for i in entries.indices {
             for j in entries[i].items.indices { entries[i].items[j].isIncluded = false }
+        }
+    }
+
+    /// Before a move, check for replaced bundles and new copies that need the data.
+    /// Rechecking can only veto a move. Never add a freshly discovered file to a user's plan.
+    public func stillMatches(_ installed: [AppInfo], finder: LeftoverFinder = LeftoverFinder()) -> Bool {
+        guard !entries.isEmpty else { return false }
+        var targets: [AppInfo] = []
+        for entry in entries {
+            guard let current = installed.first(where: { $0.url == entry.id }),
+                  current.usage != .running, current.bundleID == entry.app.bundleID,
+                  current.version == entry.app.version, let identity = entry.identity,
+                  FileIdentity(entry.id) == identity else { return false }
+            targets.append(current)
+        }
+        if includedCount == 0 { return true }
+        let found = finder.find(for: targets, installed: installed)
+        return entries.allSatisfy { entry in
+            let matches = Set(found[entry.id] ?? [])
+            return entry.items.allSatisfy { item in
+                if !item.isIncluded { return true }
+                guard let identity = item.identity, matches.contains(item.leftover) else { return false }
+                return FileIdentity(item.id) == identity
+            }
         }
     }
 
