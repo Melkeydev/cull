@@ -47,6 +47,7 @@ extension AppModel {
         historyProblem = nil
         log(.security, "Local signing check started for \(targets.count) app bundles")
         securityTask = Task {
+            guard !Task.isCancelled else { return }
             let history = try? SigningHistory.load()
             if history == nil { historyProblem = "Couldn’t read signing history. Signer changes are unavailable." }
             await TrustScanner.scan(targets, history: history ?? SigningHistory()) { url, result in
@@ -59,7 +60,28 @@ extension AppModel {
             if var history {
                 history.record(checks)
                 do { try history.save() }
+                catch SigningHistory.Conflict.history { historyProblem = "Signing history changed. Check again." }
                 catch { historyProblem = "Couldn’t save signing history for the next check." }
+            }
+        }
+    }
+
+    func rememberSigner(_ shown: TrustCheck, for url: URL) {
+        guard !checking, !isScanning, checkedAt != nil, historyProblem == nil,
+              checks[url] == shown, shown.changed, apps.contains(where: { $0.id == url }) else { return }
+        securityTask = Task {
+            defer { if !Task.isCancelled { securityTask = nil } }
+            do {
+                let confirmed = try await SigningHistory.remember(shown, for: url)
+                guard !Task.isCancelled else { return }
+                checks[url] = confirmed
+            } catch {
+                guard !Task.isCancelled else { return }
+                switch error {
+                case SigningHistory.Conflict.app: historyProblem = "Couldn’t verify the same team. Check again."
+                case SigningHistory.Conflict.history: historyProblem = "Signing history changed. Check again."
+                default: historyProblem = "Couldn’t save the new signing team. Check again."
+                }
             }
         }
     }

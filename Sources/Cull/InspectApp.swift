@@ -162,15 +162,9 @@ struct InspectAppSheet: View {
         .task {
             guard check == nil else { return }
             let url = target.id
-            let recent = model.checks[url]
             let result = await Task.detached(priority: .userInitiated) {
                 let history = try? SigningHistory.load()
                 let current = TrustCheck.inspect(url, previous: history?[url])
-                // A full check may just have advanced history. Keep its warning visible.
-                if let recent, recent.changed, recent.signer == current.signer {
-                    return (TrustCheck(current.signature, signer: current.signer, previous: recent.previous,
-                                       notarized: current.notarized, error: current.error), history == nil)
-                }
                 return (current, history == nil)
             }.value
             guard !Task.isCancelled else { return }

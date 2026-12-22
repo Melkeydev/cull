@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Security
 
@@ -45,8 +46,18 @@ public struct TrustCheck: Sendable, Equatable {
         self.error = error
     }
 
+    /// Only identities that passed both the seal and Apple certificate checks can be remembered.
+    var verifiedSigner: SigningIdentity? {
+        guard error == nil, let signer, !signer.team.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        switch signature {
+        case .apple, .appStore, .developerID, .development: return signer
+        default: return nil
+        }
+    }
+
     public var changed: Bool {
-        guard let previous, let signer else { return false }
+        guard let previous, let signer = verifiedSigner else { return false }
         return previous.team != signer.team
     }
 
@@ -152,9 +163,14 @@ public struct TrustCheck: Sendable, Equatable {
     }
 }
 
-/// Retain only the last verified identity for each path. Different copies can have different signers.
+/// Remember the first verified team at each path until someone confirms a change.
 public struct SigningHistory: Codable, Sendable {
+    public enum Conflict: Error { case app, history }
+
     private var signers: [String: SigningIdentity] = [:]
+    // A scan can take minutes. Detect another copy of Cull saving a newer decision meanwhile.
+    private var saved: [String: SigningIdentity] = [:]
+    private enum CodingKeys: CodingKey { case signers }
     public static let file = CullBuild.current.support.appending(path: "signers.json")
 
     public init() {}
@@ -163,20 +179,76 @@ public struct SigningHistory: Codable, Sendable {
 
     public mutating func record(_ results: [URL: TrustCheck]) {
         for (url, check) in results {
-            if let signer = check.signer { signers[url.standardizedFileURL.path] = signer }
+            // Renewing a certificate may change the name without changing the team.
+            guard url.isFileURL, let signer = check.verifiedSigner,
+                  check.previous == self[url], !check.changed else { continue }
+            signers[url.standardizedFileURL.path] = signer
         }
     }
 
-    public static func load(from url: URL = file) throws -> Self {
-        guard FileManager.default.fileExists(atPath: url.path) else { return Self() }
-        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    /// The user saw one specific copy and signer. Verify both again before saving their choice.
+    public static func remember(_ shown: TrustCheck, for app: URL) async throws -> TrustCheck {
+        try await remember(shown, for: app, in: file, inspect: TrustCheck.inspect)
     }
 
-    public func save(to url: URL = file) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                               attributes: [.posixPermissions: 0o700])
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    static func remember(
+        _ shown: TrustCheck, for app: URL, in file: URL,
+        inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck
+    ) async throws -> TrustCheck {
+        try Task.checkCancellation()
+        guard app.isFileURL, shown.changed, let signer = shown.verifiedSigner else { throw Conflict.app }
+        let current = await Task.detached(priority: .utility) { inspect(app, shown.previous) }.value
+        try Task.checkCancellation()
+        guard current.verifiedSigner == signer, current.signature == shown.signature,
+              current.previous == shown.previous else { throw Conflict.app }
+        var history = try load(from: file)
+        guard history[app] == shown.previous else { throw Conflict.history }
+        history.signers[app.standardizedFileURL.path] = signer
+        try history.save(to: file)
+        return TrustCheck(current.signature, signer: signer, previous: signer, notarized: current.notarized)
+    }
+
+    public static func load(from url: URL = file) throws -> Self {
+        var entry = stat()
+        guard lstat(url.path, &entry) == 0 else {
+            if errno == ENOENT { return Self() }
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard entry.st_mode & S_IFMT == S_IFREG else { throw CocoaError(.fileReadCorruptFile) }
+        var history = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+        guard history.signers.allSatisfy({ path, signer in
+            path.hasPrefix("/") && !signer.team.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) else { throw CocoaError(.fileReadCorruptFile) }
+        history.saved = history.signers
+        return history
+    }
+
+    public mutating func save(to url: URL = file) throws {
+        guard signers != saved else { return }
+        try Task.checkCancellation()
+        let folder = url.deletingLastPathComponent()
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Coordinate writers on the directory because replacing the JSON also replaces its inode.
+        let lock = open(folder.path, O_RDONLY | O_DIRECTORY | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+        guard lock >= 0 else {
+            if errno == EWOULDBLOCK { throw Conflict.history }
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { close(lock) }
+
+        // Keep the record private even while writing. Only replace it after every check succeeds.
+        let temporary = folder.appending(path: UUID().uuidString)
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { unlink(temporary.path) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: JSONEncoder().encode(self))
+        try handle.close()
+        guard try Self.load(from: url).signers == saved else { throw Conflict.history }
+        try Task.checkCancellation()
+        guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        saved = signers
     }
 }
 
