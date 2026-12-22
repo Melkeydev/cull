@@ -55,6 +55,28 @@ class SnapshotTests(unittest.TestCase):
                        "Missing previously listed ZIPs (1)", "Views 1   Clones 1"]:
             self.assertIn(phrase, text)
 
+    def test_discovery_limits_searches_and_does_not_store_private_referrers(self):
+        search = {"items": [{"full_name": "private/repo"}, {"full_name": "melkeydev/Cull"}],
+                  "total_count": 2, "incomplete_results": False}
+        pages = [search, dict(search, items=search["items"][:1]), dict(search, incomplete_results=True)]
+        sources = [{"referrer": host, "count": 8, "uniques": 4} for host in ("t.co", "private.test")]
+        with patch.object(snapshot, "github_get", side_effect=pages + [sources]) as read:
+            result = snapshot.visibility({"description": "private", "topics": ["macos"]})
+        self.assertEqual(len(read.call_args_list), 4)
+        self.assertIn("per_page=100", read.call_args_list[0].args[0])
+        self.assertNotIn("private", json.dumps(result))
+        text = snapshot.report(dict(self.current, discovery=result), self.prior)
+        for phrase in ["position 2", "absent from first 1", "incomplete response", "Topics 1",
+                       "t.co   8 views, 4 visitors", "github.com   outside reported list"]:
+            self.assertIn(phrase, text)
+
+    def test_discovery_can_report_an_empty_search_without_changing_older_readings(self):
+        empty = {"items": [], "total_count": 0, "incomplete_results": False}
+        with patch.object(snapshot, "github_get", side_effect=[empty, empty, empty, []]):
+            result = snapshot.visibility({})
+        self.assertEqual(snapshot.report(dict(self.current, discovery=result)).count("no results"), 3)
+        self.assertNotIn("top referrers", snapshot.report(self.current, self.prior))
+
     def test_baseline_must_be_earlier_and_for_cull(self):
         for prior in [self.current, dict(self.prior, repo="other/repo")]:
             with self.assertRaisesRegex(SystemExit, "earlier Cull snapshot"):
