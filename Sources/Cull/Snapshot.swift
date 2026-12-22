@@ -27,6 +27,12 @@ enum Snapshot {
                        to: folder.appending(path: "tour-1-undo-removed.png"))
             await draw(Welcome(model: model, stop: .screenTime, startsPlayed: true), CGSize(width: 1100, height: 720),
                        to: folder.appending(path: "tour-2-screen-time-on.png"))
+            if isDemo {
+                await draw(ContentView(model: model), CGSize(width: 1100, height: 720), to: folder.appending(path: "first.png"))
+                model.search = "Fathom"
+                await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "search.png"))
+                model.search = ""
+            }
             model.selection = Set(model.visible.prefix(4).dropFirst().map(\.id))
             if !isDemo { await model.review() }
             let plan = isDemo ? Demo.plan(for: model.selected) : model.plan ?? RemovalPlan(entries: [])
@@ -42,6 +48,7 @@ enum Snapshot {
                        titleBar: false, to: folder.appending(path: "review.png"))
             // Running apps sort first here, to show how rows that cannot be removed look.
             model.filter = .all
+            model.sort = .lastUsed
             model.ascending = false
             await draw(ContentView(model: model), window, to: folder.appending(path: "all.png"))
             model.filter = .year

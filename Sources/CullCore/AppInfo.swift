@@ -62,12 +62,12 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
         self.recentUse = recentUse
     }
 
-    /// When the app went idle: its last use, or the day it was installed if it was never used.
+    /// Without a use record, count from installation. An unknown age is never evidence of disuse.
     public var idleSince: Date {
         switch usage {
         case .running: .distantFuture
         case .opened(let date), .activity(let date): date
-        case .never: installed ?? .distantPast
+        case .never: installed ?? .distantFuture
         }
     }
 
@@ -92,6 +92,7 @@ public struct AppInventory: Sendable {
             guard seen.insert(id).inserted else { return nil }
             // A running or recently used copy keeps the whole app out of the unused list.
             let ordered = group.sorted {
+                if ($0.usage == .running) != ($1.usage == .running) { return $0.usage == .running }
                 if $0.idleSince != $1.idleSince { return $0.idleSince > $1.idleSince }
                 if $0.name.count != $1.name.count { return $0.name.count < $1.name.count }
                 return $0.url.path < $1.url.path
@@ -102,5 +103,31 @@ public struct AppInventory: Sendable {
             return summary
         }
         self.copies = copies
+    }
+}
+
+extension AppInventory {
+    /// A group keeps the latest use of any copy. Only count bytes for copies that could move.
+    public func suggestions(eligible: Set<URL>) -> [AppInfo] {
+        apps.compactMap { app in
+            guard let group = copies[app.id] else { return eligible.contains(app.id) ? app : nil }
+            let choices = group.filter { eligible.contains($0.id) }
+            guard !choices.isEmpty else { return nil }
+            var result = app
+            result.size = choices.reduce(0) { $0 + $1.size }
+            return result
+        }
+    }
+
+    /// Search the whole inventory. A match on any copy still returns a single group.
+    public func matching(_ query: String) -> [AppInfo] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return apps }
+        return apps.filter { summary in
+            (copies[summary.id] ?? [summary]).contains { app in
+                [app.name, app.url.lastPathComponent, app.bundleName, app.bundleID]
+                    .compactMap { $0 }.contains { $0.localizedStandardContains(text) }
+            }
+        }
     }
 }

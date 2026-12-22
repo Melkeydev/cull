@@ -21,15 +21,16 @@ struct Timeline: View {
             let plot = CGRect(x: 20, y: 52, width: proxy.size.width - 64, height: proxy.size.height - 96)
             let placed = dust.place(model.timelineApps, in: plot)
             let cut = plot.minX + TimeScale.position(days: model.filter.days) * plot.width
+            let showCut = model.mode == .unused && !model.isSearching
             ZStack(alignment: .topLeading) {
-                ground(cut: model.mode == .unused ? cut : nil, plot: plot)
+                ground(cut: showCut ? cut : nil, plot: plot)
                 DustCanvas(
                     dust: dust, animates: model.animates,
                     wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.timelineApps.map(\.id)),
                     emphasis: model.emphasis, target: model.crumble)
                 ForEach(placed) { marks(for: $0) }
                 axis(plot: plot, height: proxy.size.height)
-                if model.mode == .unused { cutLine(at: cut, plot: plot, width: proxy.size.width) }
+                if showCut { cutLine(at: cut, plot: plot, width: proxy.size.width) }
                 if let item = placed.first(where: { $0.id == model.hovered }) { note(for: item, in: proxy.size) }
             }
             .coordinateSpace(name: "timeline")
@@ -117,7 +118,7 @@ struct Timeline: View {
         }
         return ForEach(ticks) { tick in
             let x = plot.minX + TimeScale.position(days: tick.days) * plot.width
-            let isCut = model.mode == .unused && model.filter == tick
+            let isCut = model.mode == .unused && !model.isSearching && model.filter == tick
             Button { model.filter = tick } label: {
                 VStack(spacing: 5) {
                     Rectangle().fill(.white.opacity(isCut ? 0.9 : 0.25)).frame(width: 1, height: 6)
@@ -129,7 +130,7 @@ struct Timeline: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(model.mode != .unused)
+            .disabled(model.mode != .unused || model.isSearching)
             .accessibilityLabel(tick.days == 0 ? "Show all apps" : "Unused for \(tick.label) or more")
             .position(x: x, y: height - 22)
         }
@@ -174,20 +175,21 @@ struct Timeline: View {
 
     /// Names the app under the pointer, above its icon where there is room.
     private func note(for item: Placed, in size: CGSize) -> some View {
-        let isAbove = item.rect.minY > 84
-        return HStack(spacing: 8) {
-            Text(item.app.name).font(.geist(12, .semibold))
-            Text(model.note(for: item.app)).font(.geistMono(11)).foregroundStyle(Theme.secondary)
+        let width = min(344, size.width - 16)
+        let isAbove = item.rect.minY > 98
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(item.app.name).font(.geist(12, .semibold)).lineLimit(1)
+            Text(model.note(for: item.app)).font(.geistMono(11)).foregroundStyle(Theme.secondary).lineLimit(2)
         }
-        .lineLimit(1)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .padding(.vertical, 6)
         .background(Color(hex: 0x241A30), in: .rect(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+        .frame(width: width)
         .position(
-            x: min(max(item.rect.midX, 130), size.width - 130),
-            y: isAbove ? item.rect.minY - 18 : item.rect.maxY + 18)
+            x: min(max(item.rect.midX, width / 2 + 8), size.width - width / 2 - 8),
+            y: isAbove ? item.rect.minY - 32 : item.rect.maxY + 32)
         .allowsHitTesting(false)
     }
 }
