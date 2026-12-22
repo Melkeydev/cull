@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Find unused Mac apps, check who signed them offline and review what goes to the Trash. Try Cull with a sample app.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Cull — Find unused Mac apps</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #faf5ff;
+      --muted: #bfb5ce;
+      --line: #ffffff1c;
+      --orange: #ff9959;
+      --ember: linear-gradient(110deg, #ffbd59, #ff7542);
+      --heat: linear-gradient(108deg, #ffd27a 3%, #ff834f 48%, #ff526f);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      font-synthesis: none;
+      background: #0e0a14;
+      color: var(--ink);
+    }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body {
+      margin: 0;
+      line-height: 1.45;
+      background:
+        radial-gradient(65% 80% at 90% 38%, #71305a3d, transparent),
+        radial-gradient(65% 65% at 80% 65%, #ea57351f, transparent),
+        radial-gradient(55% 50% at 10% -20%, #ff73402b, transparent);
+    }
+    .wrap {
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      width: min(1160px, 89vw);
+      margin: auto;
+    }
+    a, button { color: inherit; text-decoration: none }
+    button, summary { cursor: pointer }
+    button { border: 0; padding: 0; background: none; font: inherit }
+    :focus-visible { outline: 3px solid #ffbc6c; outline-offset: 4px }
+    button:hover, .primary:hover { filter: brightness(1.13) }
+    .link:hover, summary:hover { color: white }
+    a.link:hover { text-decoration: underline; text-underline-offset: 5px }
+    svg { flex-shrink: 0 }
+    .icon { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    .row, .link, .primary, .secondary { display: flex; gap: 9px; align-items: center }
+    .spread { justify-content: space-between }
+    header { padding: 38px 0 }
+    .wordmark { font-size: 25px; font-weight: 660; letter-spacing: -.04em }
+    .link { font-weight: 510; font-size: 15px; color: var(--muted) }
+    main {
+      flex: 1; display: grid; align-items: center;
+      grid-template-columns: 1fr minmax(425px, 47%); gap: 6%;
+      padding: 36px 0 82px;
+    }
+    h1, h2, p { margin: 0 }
+    h1 { font-size: clamp(50px, 5.55vw, 75px); font-weight: 615; letter-spacing: -.043em; line-height: 1.02 }
+    .heat { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent }
+    .intro p { font-size: clamp(18px, 1.6vw, 21px); color: var(--muted); margin: 26px 0 32px; max-width: 453px; line-height: 1.52; letter-spacing: -.012em }
+    .actions { gap: 24px; flex-wrap: wrap }
+    .primary, .secondary {
+      border-radius: 100px; padding: 0 20px; min-height: 44px;
+      justify-content: center; font-size: 15px; font-weight: 590; letter-spacing: -.012em;
+    }
+    .primary { color: #291304; background: var(--ember); box-shadow: 0 5px 28px #ff723321 }
+    .secondary { background: #ffffff0f; border: 1px solid #ffffff0c }
+    .secondary:hover { background: #ffffff1c }
+    .download { min-height: 54px; font-size: 17px; padding: 0 25px }
+    .download .icon { width: 21px; height: 21px }
+    .requirements { margin-top: 16px; font-size: 14px; color: var(--muted) }
+    .requirements a { text-decoration: underline; text-underline-offset: 3px }
+    .window {
+      position: relative; isolation: isolate; border-radius: 22px;
+      background: linear-gradient(153deg, #302237, #1b1426 55%, #1e1425);
+      border: 1px solid #ffffff26;
+      box-shadow: inset 0 1px 0 #fff1, 0 36px 96px -22px #060208b3;
+      font-size: 15px;
+    }
+    .window::before {
+      content: ""; position: absolute; z-index: -1; inset: -70px max(-40px, -3.5vw); pointer-events: none;
+      background: radial-gradient(circle, #ffab824f 1px, transparent 1.4px) 0 0 / 17px 17px;
+      mask-image: linear-gradient(0deg, #0000, #0005 9%, #0000 11%, #0000 90%, #0005 95%, #0000);
+    }
+    .titlebar { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 22px; height: 51px; border-bottom: 1px solid var(--line) }
+    .titlebar, .titlebar button { font-size: 13px; color: var(--muted); font-weight: 520 }
+    .lights { width: 10px; height: 10px; background: #ff625c; border-radius: 50%; box-shadow: 17px 0 #ffbd49, 34px 0 #40c768 }
+    .titlebar button { justify-self: end; min-height: 36px; gap: 5px }
+    .titlebar .icon { width: 15px; height: 15px }
+    .content { padding: 28px 30px 0 }
+    .sample { gap: 14px }
+    .app-icon { width: 54px; height: 54px; filter: drop-shadow(0 4px 7px #0004) }
+    h2 { font-size: 23px; letter-spacing: -.03em; font-weight: 610 }
+    .muted { color: var(--muted) }
+    .amount { font-weight: 660; font-size: 38px; letter-spacing: -.05em; line-height: 1 }
+    .total { margin-top: 27px; align-items: baseline }
+    .bar { display: flex; height: 10px; margin: 16px 0 12px; border-radius: 8px; overflow: hidden }
+    .app { --color: #ff9656 }
+    .cache { --color: #b99af8 }
+    .data { --color: #79d6b5 }
+    .bar span { background-color: var(--color) }
+    .legend { gap: 8px; font-weight: 550; font-variant-numeric: tabular-nums }
+    .legend div { display: flex; gap: 8px; flex-direction: column; line-height: 1.1 }
+    .legend small { font-size: 13px; color: var(--muted); font-weight: 430 }
+    .legend small::before { content: ""; display: inline-block; height: 8px; width: 8px; margin-right: 7px; border-radius: 50%; background: var(--color) }
+    details { border-top: 1px solid var(--line); margin-top: 25px; padding: 15px 0 }
+    summary { list-style: none; font-weight: 550; min-height: 39px }
+    summary::-webkit-details-marker { display: none }
+    summary .icon { color: var(--muted); transition: transform .15s }
+    details[open] summary .icon { transform: rotate(90deg) }
+    .status { color: #ff8c9d; padding: 5px 11px; border-radius: 20px; font-size: 13px; background: #ff527623 }
+    .teams { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0; font-size: 14px }
+    dd { margin: 0 }
+    dt, .note { color: var(--muted); font-size: 14px }
+    .controls { padding: 19px 30px; border-top: 1px solid var(--line); justify-content: flex-end; gap: 12px; margin: 0 -30px }
+    .caption { margin: 19px auto 0; text-align: center; line-height: 1.54; font-size: 14px; color: var(--muted) }
+    .caption strong { color: #eadff4; font-weight: 570 }
+    .files { padding: 9px 0 0; margin: 17px 0; border-top: 1px solid var(--line) }
+    .file { gap: 12px; padding: 11px 0; font-size: 14px; font-weight: 540 }
+    label.file { cursor: pointer }
+    .file small { display: block; font-size: 12px; font-weight: 410; color: var(--muted); overflow-wrap: anywhere; margin-top: 3px }
+    .file input { width: 17px; height: 17px; flex-shrink: 0; margin: 0; accent-color: var(--orange) }
+    .file strong { white-space: nowrap; font-weight: 510; margin-left: auto }
+    .review-total { font-size: 17px; font-weight: 570; margin-bottom: 19px }
+    .result { display: grid; justify-items: center; align-content: center; gap: 20px; padding: 44px 30px; text-align: center; min-height: 368px }
+    .result p { color: var(--muted); max-width: 330px }
+    .result h2 { outline: none }
+    .result .icon { color: var(--orange); width: 46px; height: 46px; stroke-width: 1.4 }
+    footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; padding: 24px 0 36px; flex-wrap: wrap }
+    footer .icon { height: 17px; width: 17px }
+    #app-title:focus, #review-title:focus { outline: none }
+    @media (max-width: 960px) {
+      .wrap { width: min(92vw, 875px) }
+      main { gap: 4%; grid-template-columns: 1fr minmax(385px, 48%) }
+      h1 { font-size: 5.25vw }
+      .actions { gap: 14px }
+      .content { padding: 22px 21px 0 }
+      .controls { margin: 0 -21px; padding: 19px 21px }
+    }
+    @media (max-width: 800px) {
+      .wrap { width: min(90vw, 560px) }
+      header { padding: 24px 0 }
+      main { display: flex; flex-direction: column; gap: 44px; padding: 34px 0 54px }
+      h1 { font-size: clamp(39px, 10vw, 70px) }
+      .intro { text-align: center }
+      .intro p { margin: 22px auto 25px; font-size: 18px }
+      .actions { justify-content: center; gap: 20px }
+      .sample-wrap { width: 100% }
+      .window::before { display: none }
+      footer { justify-content: center !important; gap: 15px !important; text-align: center }
+    }
+    @media (max-width: 420px) {
+      .download { font-size: 15px; min-height: 46px; padding: 0 16px }
+      .actions { gap: 13px }
+      .link, .requirements, .legend small, .caption { font-size: 13px }
+      .file small { font-size: 11px }
+      .titlebar { padding: 0 15px }
+      .titlebar, .titlebar button, .status { font-size: 12px }
+      .controls { justify-content: space-between; flex-wrap: wrap; gap: 8px }
+      .controls button { padding: 0 13px; font-size: 14px }
+      .status { padding: 5px 9px }
+      .amount { font-size: 32px }
+      .legend { font-size: 14px }
+      .row { flex-shrink: 1 }
+    }
+    @media (max-width: 355px) {
+      .controls button { width: 100% }
+      .teams { grid-template-columns: 1fr; gap: 3px }
+      .teams dd { margin-bottom: 7px }
+    }
+    @media (prefers-reduced-motion: reduce) { summary .icon { transition: none } }
+    @media (forced-colors: active) { .heat { color: CanvasText } .primary, .secondary { border: 1px solid ButtonText } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="row spread">
+    <div class="row wordmark">
+      <svg width="47" height="23" viewBox="0 0 47 23" aria-hidden="true">
+        <defs><linearGradient id="ember" x2="1" y2="1"><stop stop-color="#ffc55c"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient></defs>
+        <rect width="23" height="23" fill="url(#ember)" rx="6"/>
+        <g fill="#ff8650"><rect x="26" y="3" width="7" height="7" rx="2"/><rect x="35" y="13" width="5" height="5" rx="1.5" opacity=".8"/><rect x="43" y="8" width="4" height="4" rx="1" opacity=".6"/></g>
+      </svg>
+      Cull
+    </div>
+    <a class="link" href="https://github.com/Melkeydev/cull">
+      View on GitHub
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+    </a>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="heading">
+      <h1 id="heading">Find Mac apps<br>you <span class="heat">don’t use.</span></h1>
+      <p>See how much space each app takes and who signed it. Review related files before you move anything to the Trash.</p>
+      <div class="row actions">
+        <a class="primary download" href="https://github.com/Melkeydev/cull/releases/download/v0.1.4/Cull.zip">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          Download beta
+        </a>
+        <a class="link" href="https://github.com/Melkeydev/cull/tree/v0.1.4#security-demo">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z" stroke="none" fill="currentColor"/></svg>
+          Watch 12s demo
+        </a>
+      </div>
+      <div class="requirements">Free · <a href="https://github.com/Melkeydev/cull/releases/tag/v0.1.4">v0.1.4</a> · macOS 14+ · Apple silicon &amp; Intel</div>
+    </section>
+
+    <section class="sample-wrap" aria-label="Interactive preview with fictional data">
+      <div class="window">
+        <div class="row titlebar">
+          <div class="lights" aria-hidden="true"></div>
+          <span>Interactive preview</span>
+          <button class="link" id="reset">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3.4 11a9 9 0 1 1 2 7"/></svg>
+            Reset
+          </button>
+        </div>
+        <noscript><p class="content">Enable JavaScript to try the sample. The download works without it.</p></noscript>
+        <div class="content" id="inspect">
+          <div class="row sample">
+            <svg class="app-icon" viewBox="0 0 64 64" aria-hidden="true">
+              <defs><linearGradient id="app" x2="0" y2="1"><stop stop-color="#b978ff"/><stop offset="1" stop-color="#6a21b9"/></linearGradient></defs>
+              <rect x=".5" y=".5" width="63" height="63" rx="15" fill="url(#app)" stroke="#ffffff3d"/>
+              <rect x="12" y="20" width="27" height="24" rx="6" fill="#fff"/><path d="m42 27 8-6q3-2 3 2v18q0 4-3 2l-8-6Z" fill="#fff"/>
+            </svg>
+            <div>
+              <h2 id="app-title" tabindex="-1">Studio Reel</h2>
+              <p class="muted">Last used 7 months ago</p>
+            </div>
+          </div>
+          <div class="row total"><span class="heat amount">8.09 GB</span><span class="muted">estimated on disk</span></div>
+          <div class="bar" aria-hidden="true">
+            <span class="app" style="flex:5450"></span><span class="cache" style="flex:724"></span><span class="data" style="flex:1920"></span>
+          </div>
+          <div class="row spread legend">
+            <div class="app"><small>App</small>5.45 GB</div>
+            <div class="cache"><small>Caches</small>724 MB</div>
+            <div class="data"><small>Other files</small>1.92 GB</div>
+          </div>
+          <details id="signature">
+            <summary class="row spread">
+              Signature
+              <span class="row">
+                <span class="status">Signer changed</span>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </span>
+            </summary>
+            <dl class="teams">
+              <dt>Now</dt><dd>Example Studio · DEMO123456</dd>
+              <dt>Previously</dt><dd>Sample Software · DEMO456789</dd>
+            </dl>
+            <p class="note">A different team signed this update. Check with the developer before opening it. A valid signature can’t guarantee safety.</p>
+          </details>
+          <div class="row controls">
+            <button class="secondary" id="keep">Keep</button>
+            <button class="primary" id="review">Review removal</button>
+          </div>
+        </div>
+
+        <div class="content" id="choices" hidden>
+          <h2 id="review-title" tabindex="-1">Review 1 app</h2>
+          <p class="note">Unchecked files stay put. Caches can include personal data.</p>
+          <div class="files">
+            <div class="row file">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+              <span>Studio Reel<small>/Applications/Studio Reel.app</small></span><strong>5.45 GB</strong>
+            </div>
+            <label class="row file">
+              <input type="checkbox" id="cache" autocomplete="off">
+              <span>Caches<small>~/Library/Caches/com.example.studioreel</small></span><strong>724 MB</strong>
+            </label>
+            <label class="row file">
+              <input type="checkbox" id="support" autocomplete="off">
+              <span>App data<small>~/Library/Application Support/Studio Reel</small></span><strong>1.92 GB</strong>
+            </label>
+          </div>
+          <p class="review-total" aria-live="polite"><span class="heat" id="total">5.45 GB</span> to the Trash</p>
+          <div class="row controls">
+            <button class="secondary" id="cancel">Cancel</button>
+            <button class="primary" id="move">Move sample to Trash</button>
+          </div>
+        </div>
+
+        <div class="result" id="kept" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5q0-2 2-2h10q2 0 2 2v15l-7-4Z"/></svg>
+          <h2 tabindex="-1">Studio Reel is kept</h2>
+          <p>Cull skips this app in cleanup and monthly reminders. Security still checks every copy.</p>
+          <button class="secondary" id="unkeep">Suggest again</button>
+        </div>
+
+        <div class="result" id="moved" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></svg>
+          <h2 tabindex="-1">Studio Reel is in the Trash</h2>
+          <p id="moved-note"></p>
+          <button class="primary" id="undo">Undo</button>
+        </div>
+      </div>
+      <p class="caption"><strong>Try the sample.</strong> No access to your files.<br>Keep and app-only review are preview features.</p>
+    </section>
+  </main>
+  <footer class="row spread">
+    <span class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.5 12l2.5 2.5 5-5"/></svg>Signed by Melkey, LLC · Notarized by Apple</span>
+    <span>Offline checks · No accounts or analytics</span>
+  </footer>
+</div>
+<script>
+  const get = id => document.getElementById(id);
+  const screens = ["inspect", "choices", "kept", "moved"];
+
+  function show(id) {
+    for (const screen of screens) get(screen).hidden = screen !== id;
+    get(id).querySelector("h2").focus({ preventScroll: true });
+    const card = document.querySelector(".window");
+    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+  }
+
+  function updateTotal() {
+    const mb = 5450 + (get("cache").checked ? 724 : 0) + (get("support").checked ? 1920 : 0);
+    get("total").textContent = (mb / 1000).toFixed(2) + " GB";
+  }
+
+  function clearChoices() {
+    get("cache").checked = get("support").checked = false;
+    updateTotal();
+  }
+
+  get("reset").onclick = () => {
+    get("signature").open = false;
+    clearChoices();
+    show("inspect");
+  };
+  get("keep").onclick = () => show("kept");
+  get("unkeep").onclick = get("cancel").onclick = get("undo").onclick = () => show("inspect");
+  get("review").onclick = () => {
+    clearChoices();
+    show("choices");
+  };
+  get("cache").onchange = get("support").onchange = updateTotal;
+  get("move").onclick = () => {
+    get("moved-note").textContent = get("total").textContent + " moved in the demo. You can undo a move until the Trash is emptied.";
+    show("moved");
+  };
+</script>
+</body>
+</html>
