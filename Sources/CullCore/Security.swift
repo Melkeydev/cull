@@ -155,7 +155,7 @@ public struct TrustCheck: Sendable, Equatable {
 /// Retain only the last verified identity for each path. Different copies can have different signers.
 public struct SigningHistory: Codable, Sendable {
     private var signers: [String: SigningIdentity] = [:]
-    public static let file = URL.applicationSupportDirectory.appending(path: "Cull/signers.json")
+    public static let file = CullBuild.current.support.appending(path: "signers.json")
 
     public init() {}
 

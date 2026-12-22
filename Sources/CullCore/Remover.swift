@@ -32,6 +32,7 @@ public struct RemovalPolicy: Sendable {
         let libraries = [(userLibrary, LeftoverFinder.userDirectories), (systemLibrary, LeftoverFinder.systemDirectories)]
         return libraries.contains { library, directories in
             guard let below = Self.components(of: url, below: library), below.count >= 2 else { return false }
+            guard !CullBuild.protectedNames.contains(Matcher.stem(url.lastPathComponent.lowercased())) else { return false }
             return directories.contains(below.dropLast().joined(separator: "/"))
                 && !directories.contains(below.joined(separator: "/"))
         }
@@ -111,6 +112,8 @@ public struct Remover: Sendable {
         for request in requests {
             if !policy.permitsApp(request.app) {
                 report.failed[request.app] = "Not in a folder Cull removes apps from."
+            } else if CullBuild.ownsApp(at: request.app, identifier: Bundle(url: request.app)?.bundleIdentifier) {
+                report.failed[request.app] = "Cull cannot remove itself or Cull Preview."
             } else if running.contains(request.app.path) {
                 report.failed[request.app] = "Still running. Quit it first."
             } else {

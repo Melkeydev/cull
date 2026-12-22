@@ -27,7 +27,7 @@ struct Welcome: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 BrandMark()
-                Text("Cull").font(.geist(15, .semibold))
+                Text(CullBuild.current.name).font(.geist(15, .semibold))
                 Spacer()
                 Button("Skip the tour", action: model.finishWelcome)
                     .buttonStyle(.plain)

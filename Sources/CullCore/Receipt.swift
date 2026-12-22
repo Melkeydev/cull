@@ -42,7 +42,7 @@ public struct Receipt: Codable, Identifiable, Sendable, Hashable {
 public struct ReceiptStore: Sendable {
     public let file: URL
 
-    public init(file: URL = .applicationSupportDirectory.appending(path: "Cull/receipts.json")) {
+    public init(file: URL = CullBuild.current.support.appending(path: "receipts.json")) {
         self.file = file
     }
 
