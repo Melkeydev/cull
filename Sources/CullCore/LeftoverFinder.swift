@@ -51,11 +51,12 @@ public struct LeftoverFinder: Sendable {
         for (library, directories, isSystem) in libraries {
             for directory in directories {
                 let directoryURL = library.appending(path: directory)
+                guard RemovalPolicy.components(of: directoryURL, below: library) != nil else { continue }
                 let entries = (try? FileManager.default.contentsOfDirectory(atPath: directoryURL.path)) ?? []
                 for entry in entries {
                     guard let owner = matchers.first(where: { $0.claims(entry, in: directory) }) else { continue }
                     let url = directoryURL.appending(path: entry)
-                    guard claimed.insert(url).inserted else { continue }
+                    guard RemovalPolicy.components(of: url, below: library) != nil, claimed.insert(url).inserted else { continue }
                     found[owner.app.url, default: []].append(Leftover(url: url, category: directory, isSystem: isSystem))
                 }
             }

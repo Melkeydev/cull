@@ -5,30 +5,31 @@ public struct RemovalPolicy: Sendable {
     public var appRoots: [URL]
     public var userLibrary: URL
     public var systemLibrary: URL
+    public var userTrash: URL
 
     public init(
         appRoots: [URL] = AppScanner.defaultRoots,
         userLibrary: URL = .libraryDirectory,
-        systemLibrary: URL = URL(filePath: "/Library")
+        systemLibrary: URL = URL(filePath: "/Library"),
+        userTrash: URL = URL.homeDirectory.appending(path: ".Trash")
     ) {
         self.appRoots = appRoots
         self.userLibrary = userLibrary
         self.systemLibrary = systemLibrary
+        self.userTrash = userTrash
     }
 
     /// An `.app` at most one folder below an app root, and not inside another bundle.
     public func permitsApp(_ url: URL) -> Bool {
-        let url = url.standardizedFileURL
         guard url.pathExtension == "app" else { return false }
         return appRoots.contains { root in
             guard let below = Self.components(of: url, below: root) else { return false }
-            return below.count <= 2 && !below.dropLast().contains { $0.hasSuffix(".app") }
+            return below.count <= 2 && !below.dropLast().contains { $0.lowercased().hasSuffix(".app") }
         }
     }
 
     /// A direct child of one of the Library folders the leftover finder searches. Never a folder itself.
     public func permitsLeftover(_ url: URL) -> Bool {
-        let url = url.standardizedFileURL
         let libraries = [(userLibrary, LeftoverFinder.userDirectories), (systemLibrary, LeftoverFinder.systemDirectories)]
         return libraries.contains { library, directories in
             guard let below = Self.components(of: url, below: library), below.count >= 2 else { return false }
@@ -37,10 +38,34 @@ public struct RemovalPolicy: Sendable {
         }
     }
 
-    private static func components(of url: URL, below root: URL) -> [String]? {
-        let prefix = root.standardizedFileURL.path + "/"
-        guard url.path.hasPrefix(prefix) else { return nil }
-        return url.path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+    /// A receipt must name an item directly in this user's Trash, including per-volume Trash.
+    func permitsTrashItem(_ url: URL) -> Bool {
+        if let below = Self.components(of: url, below: userTrash) { return below.count == 1 }
+        guard let below = Self.components(of: url, below: URL(filePath: "/Volumes")) else { return false }
+        return below.count == 4 && below[1] == ".Trashes" && below[2] == String(getuid())
+    }
+
+    /// Inspect the actual path before handing it to Finder. Standardising first can hide a
+    /// link followed by "..". Start at the configured root so macOS aliases like /var work.
+    static func components(of url: URL, below root: URL) -> [String]? {
+        let prefix = root.path + "/"
+        guard url.isFileURL, url.host?.isEmpty != false, url.path.hasPrefix(prefix),
+              !url.path.contains("\0"), root.resolvingSymlinksInPath().path == root.path,
+              isNotLink(root.path) else { return nil }
+        let parts = url.path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+        var path = root.path
+        for part in parts {
+            path += "/" + part
+            guard part != ".", part != "..", isNotLink(path) else { return nil }
+        }
+        return parts
+    }
+
+    private static func isNotLink(_ path: String) -> Bool {
+        var entry = stat()
+        // A destination may legitimately be absent during Undo.
+        if lstat(path, &entry) != 0 { return errno == ENOENT }
+        return entry.st_mode & S_IFMT != S_IFLNK
     }
 }
 
@@ -100,11 +125,10 @@ public struct Remover: Sendable {
         self.runningBundles = runningBundles
     }
 
-    /// Apps go first. An app's leftovers are touched only once its bundle is really gone, so a
-    /// cancelled password prompt never leaves an app installed with its data deleted.
+    /// Shared data appears under just one app in the review. If any selected bundle stays
+    /// behind, keep all the related files, including those listed under another copy.
     public func remove(_ requests: [RemovalRequest]) async -> RemovalReport {
         var report = RemovalReport()
-        var locations: [URL: URL] = [:]
         let running = runningBundles()
 
         var bundles: [URL] = []
@@ -117,28 +141,35 @@ public struct Remover: Sendable {
                 bundles.append(request.app)
             }
         }
-        await trash(bundles, into: &report, locations: &locations)
+        let movedBundles = await trash(bundles, into: &report)
 
-        let gone = Set(report.removed)
-        var leftovers: [URL] = []
-        for url in requests.filter({ gone.contains($0.app) }).flatMap(\.leftovers) where !leftovers.contains(url) {
-            if policy.permitsLeftover(url) {
-                leftovers.append(url)
-            } else {
-                report.failed[url] = "Outside the Library folders Cull cleans."
+        var movedFiles: [URL: URL] = [:]
+        if report.failed.isEmpty {
+            var seen: Set<URL> = []
+            var leftovers: [URL] = []
+            for url in requests.flatMap(\.leftovers) where seen.insert(url).inserted {
+                if policy.permitsLeftover(url) {
+                    leftovers.append(url)
+                } else {
+                    report.failed[url] = "Outside the Library folders Cull cleans."
+                }
             }
+            movedFiles = await trash(leftovers, into: &report)
+        } else if requests.contains(where: { !$0.leftovers.isEmpty }),
+                  let app = requests.first(where: { report.failed[$0.app] != nil })?.app {
+            report.failed[app, default: ""] += " Cull kept all related files in case another app needs them."
         }
-        await trash(leftovers, into: &report, locations: &locations)
 
-        var claimed: Set<URL> = []
         for request in requests {
-            guard let bundle = locations[request.app] else { continue }
-            let files = request.leftovers.filter { claimed.insert($0).inserted }.compactMap { url in
-                locations[url].map { Receipt.Item(original: url, trashed: $0) }
+            guard let bundle = movedBundles[request.app] else { continue }
+            let files = request.leftovers.compactMap { url in
+                movedFiles.removeValue(forKey: url).map { Receipt.Item(original: url, trashed: $0) }
             }
-            report.receipts.append(Receipt(
-                appName: request.name, bytes: request.bytes,
-                items: [Receipt.Item(original: request.app, trashed: bundle)] + files))
+            let items = [Receipt.Item(original: request.app, trashed: bundle)] + files
+            // Only a complete move accounts for all bytes in the review.
+            let bytes = files.count == request.leftovers.count
+                ? request.bytes : DiskSize.of(items.map(\.trashed)).reduce(0, +)
+            report.receipts.append(Receipt(appName: request.name, bytes: bytes, items: items))
         }
         return report
     }
@@ -150,8 +181,7 @@ public struct Remover: Sendable {
         var items: [Receipt.Item] = []
         for (index, item) in receipt.items.enumerated() {
             let permitted = index == 0 ? policy.permitsApp(item.original) : policy.permitsLeftover(item.original)
-            let inTrash = item.trashed.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
-            if permitted && inTrash {
+            if permitted && policy.permitsTrashItem(item.trashed) {
                 items.append(item)
             } else {
                 failures[item.original] = "Not somewhere Cull restores to."
@@ -161,11 +191,25 @@ public struct Remover: Sendable {
         return failures.merging(await trasher.putBack(items)) { _, new in new }
     }
 
-    private func trash(_ urls: [URL], into report: inout RemovalReport, locations: inout [URL: URL]) async {
-        guard !urls.isEmpty else { return }
+    /// Silence from Finder doesn't prove the move succeeded. Check both ends before
+    /// including an item in Undo or moving data that might still be in use.
+    private func trash(_ urls: [URL], into report: inout RemovalReport) async -> [URL: URL] {
+        guard !urls.isEmpty else { return [:] }
+        var locations: [URL: URL] = [:]
         let outcome = await trasher.trash(urls)
-        report.removed += urls.filter { outcome.failed[$0] == nil }
-        report.failed.merge(outcome.failed) { _, new in new }
-        locations.merge(outcome.locations) { _, new in new }
+        for url in urls {
+            var entry = stat()
+            if let reason = outcome.failed[url] {
+                report.failed[url] = reason
+            } else if let destination = outcome.locations[url], policy.permitsTrashItem(destination),
+                      lstat(destination.path, &entry) == 0,
+                      lstat(url.path, &entry) != 0, errno == ENOENT {
+                report.removed.append(url)
+                locations[url] = destination
+            } else {
+                report.failed[url] = "Couldn’t confirm the move to the Trash. Check Finder."
+            }
+        }
+        return locations
     }
 }
