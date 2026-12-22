@@ -63,7 +63,7 @@ enum SelfTest {
     static func run() async -> Bool {
         let tag = UUID().uuidString.lowercased()
         let name = "Cull Self Test \(tag)"
-        let id = "dev.melkey.cull.selftest.\(tag)"
+        let id = "dev.melkey.cullselftest.\(tag)"
         let folder = URL.homeDirectory.appending(path: "Applications")
         let madeFolder = !FileManager.default.fileExists(atPath: folder.path)
         let app = folder.appending(path: "\(name).app")

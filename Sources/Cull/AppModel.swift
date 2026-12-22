@@ -436,7 +436,7 @@ final class AppModel {
             await scan()
             return
         }
-        let report = await Remover().remove(plan.requests)
+        let report = await Remover(policy: policy).remove(plan.requests)
         isRemoving = false
         self.plan = nil
 
@@ -463,13 +463,14 @@ final class AppModel {
 
     /// Puts removed apps and their files back where they were.
     func restore(_ targets: [Receipt]) async {
-        guard receiptStore != nil, canScan, !targets.isEmpty, targets.allSatisfy(receipts.contains) else { return }
+        guard receiptStore != nil, canScan, !targets.isEmpty,
+              targets.allSatisfy({ !$0.requiresManualRestore && receipts.contains($0) }) else { return }
         isRemoving = true
         var problems: [String] = []
         var left: [URL] = []
         for receipt in targets {
-            let failed = await Remover().restore(receipt)
-            left += receipt.items.filter { failed[$0.original] != nil }.map(\.trashed)
+            let failed = await Remover(policy: policy).restore(receipt)
+            if !failed.isEmpty { left += receipt.locationsInTrash(under: policy) }
             problems += failed.sorted { $0.key.path < $1.key.path }.map { "\($0.key.lastPathComponent): \($0.value)" }
             let back = receipt.items.count - failed.count
             log(.restored, "\(receipt.appName), \(back) of \(receipt.items.count) \(receipt.items.count == 1 ? "item" : "items") back where \(back == 1 ? "it was" : "they were")")
@@ -478,9 +479,9 @@ final class AppModel {
         isRemoving = false
         lastRemoval = nil
         keep(receipts)
-        stranded = left.filter { FileManager.default.fileExists(atPath: $0.path) }
+        stranded = left
         if !problems.isEmpty {
-            let wayOut = "Some items are still in the Trash. Show them there, then right-click and choose Put Back in Finder."
+            let wayOut = "Some items are still in the Trash. Check them in Finder before choosing Put Back."
             outcome = problems.joined(separator: "\n") + (stranded.isEmpty ? "" : "\n\n" + wayOut)
         }
         await scan()

@@ -129,6 +129,11 @@ struct HistoryPanel: View {
                     .font(.small)
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if model.receipts.contains(where: \.requiresManualRestore) {
+                    Text("Older removals only recorded paths. Verify those items in Finder before using Put Back.")
+                        .font(.small).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(16)
             if !model.receipts.isEmpty {
@@ -145,10 +150,19 @@ struct HistoryPanel: View {
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
-                                Button("Put back") { Task { await model.restore([receipt]) } }
+                                Button(receipt.requiresManualRestore ? "Show in Trash" : "Put back") {
+                                    if receipt.requiresManualRestore {
+                                        let urls = receipt.locationsInTrash(under: model.policy)
+                                        if !urls.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+                                        else { Task { await model.scan() } }
+                                    } else {
+                                        Task { await model.restore([receipt]) }
+                                    }
+                                }
                                     .buttonStyle(.plain)
                                     .font(.geist(12, .semibold))
                                     .foregroundStyle(Theme.emberSolid)
+                                    .fixedSize()
                                     .disabled(!model.canScan)
                             }
                             .padding(.horizontal, 16)

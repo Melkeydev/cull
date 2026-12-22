@@ -27,6 +27,7 @@ import Testing
         #expect(reloaded == receipt)
         #expect(!reloaded.requiresManualRestore)
         #expect(reloaded.canRestore == !bundle)
+        #expect(!reloaded.locationsInTrash(under: box.policy).contains(path))
         let failures = await remover.restore(reloaded)
         #expect(Set(failures.keys) == (bundle ? [app, prefs] : [prefs]))
         #expect(manager.fileExists(atPath: path.path))
@@ -67,6 +68,10 @@ import Testing
         let remover = Remover(policy: box.policy, trasher: FakeTrasher(in: box), runningBundles: { [] })
         let reloaded = try #require(store.load().first)
         #expect(reloaded.requiresManualRestore)
+        #expect(reloaded.locationsInTrash(under: box.policy) == [path])
+        var other = box.policy
+        other.userTrash = box.root.appending(path: "Elsewhere")
+        #expect(reloaded.locationsInTrash(under: other).isEmpty)
         #expect(await remover.restore(reloaded).keys.contains(app))
         #expect(!FileManager.default.fileExists(atPath: app.path))
         #expect(FileManager.default.fileExists(atPath: path.path))

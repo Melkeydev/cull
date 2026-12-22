@@ -1,7 +1,6 @@
 import Foundation
 
-/// The record of one removed app: everything that moved, and where each piece sits in the Trash.
-/// It is what makes a removal undoable for as long as the Trash is not emptied.
+/// Original and Trash locations for one removal. New receipts identify each item across moves.
 public struct Receipt: Codable, Identifiable, Sendable, Hashable {
     public struct Item: Codable, Sendable, Hashable {
         public let original: URL
@@ -43,6 +42,17 @@ public struct Receipt: Codable, Identifiable, Sendable, Hashable {
 
     /// Path-only receipts stay visible for a manual check in Finder.
     public var requiresManualRestore: Bool { items.contains { $0.identity == nil } }
+
+    /// Only reveal real items in this user's Trash. When an identity is available, insist on it.
+    public func locationsInTrash(under policy: RemovalPolicy) -> [URL] {
+        items.enumerated().compactMap { index, item in
+            let allowed = index == 0 ? policy.permitsApp(item.original) : policy.permitsLeftover(item.original)
+            guard allowed, policy.permitsTrashItem(item.trashed),
+                  let current = FileIdentity(item.trashed), item.identity == nil || current == item.identity
+            else { return nil }
+            return item.trashed
+        }
+    }
 
     /// List a removal while its bundle can still be put back, automatically or in Finder.
     public var canRestore: Bool {
