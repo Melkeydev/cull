@@ -1,154 +1,171 @@
-# How Cull works, in detail
+# How Cull works
 
-The short version is in the [README](../README.md). This page is the reference: what Cull looks
-at, what it will and will not touch, and where it keeps things.
-
-- [Which apps it finds](#which-apps-it-finds)
-- [How it decides an app is unused](#how-it-decides-an-app-is-unused)
-- [What it removes](#what-it-removes)
-- [Undo](#undo)
-- [Security check](#security-check)
-- [Monthly reminder](#monthly-reminder)
-- [Activity log](#activity-log)
-- [Why it is quick](#why-it-is-quick)
-- [Known limits](#known-limits)
-- [Odds and ends](#odds-and-ends)
+This describes the [source preview](preview.md). The
+[v0.1.4 beta guide](https://github.com/Melkeydev/cull/blob/v0.1.4/docs/how-it-works.md)
+covers the signed download. **The beta preselects related files.** In the preview they start unchecked.
 
 ## Which apps it finds
 
-There is no list of folders and no depth limit. Cull joins two sources:
+Cull walks `/Applications` and `~/Applications`, including subfolders, and asks Spotlight for
+apps on other indexed disks and in folders such as Downloads. With Spotlight off, the walk
+still works. Outside Applications, Cull looks for an open record for that copy or a running
+process before including it.
 
-- **The Applications folders**, the shared one and yours, walked all the way down. This works
-  whether or not Spotlight is on.
-- **Spotlight**, which knows every app bundle on every indexed disk: in Downloads, on an external
-  drive, in a folder of your own.
+The scan skips nested apps, hidden directories, system apps on the sealed volume, Library
+folders and read-only installer images. Spotlight results on a disk containing another macOS
+installation are also excluded. Background-only helpers filed below the top level usually
+belong to another app and are omitted.
 
-An app from either source is listed when it stands on its own. Left out are apps inside another
-app or bundle, in a hidden folder (the Trash, updaters' staging copies), in a Library folder, on
-macOS's own part of the disk, on a read-only disk such as a mounted installer image, or on a disk
-that carries another copy of macOS. A program that never shows a window (a crash reporter, an
-updater) counts as part of the app it is filed beside. Outside the Applications folders an app is
-listed once it has been opened; before that it is a download or a build. Such apps are labelled
-with where they are, for example "Downloads".
+**Search** with ⌘F in Unused apps. A name, filename or bundle identifier can match any
+listed copy, including a recent or kept app. Escape clears the search and restores the cutoff.
+If a selection is hidden, the footer says how many apps will still be reviewed.
 
-**Multiple copies.** In Unused apps, copies with the same bundle identifier share one icon.
-The size includes every copy and the timeline uses the most recent activity across the group.
-Click the icon or its row to inspect each path and choose individual copies. Select all skips
-groups. Apps with different identifiers stay separate even if they have the same name or icon.
+**Copies** with the same bundle identifier share a row and a timeline icon. A common icon
+or name alone is insufficient. Click the group to see the paths and versions. Choose copies
+individually or inspect one. Select all skips groups. The newest activity in the group
+determines its position. A running copy keeps the group out of unused suggestions.
 
 ## How it decides an app is unused
 
-macOS has no single trustworthy "last used" value, so Cull takes the strongest evidence it finds:
+The first view starts at six months, largest apps first. Use the menu next to search or
+drag the line to change the cutoff. A date is an estimate. Point at a row for the evidence.
 
-1. **Running now.** Any process executing from inside the bundle, including background helpers.
-   Running apps are never removed.
-2. **Opened.** Spotlight's last-opened date. It is missing for many apps and is not updated when
-   an app starts as a login item, which is why it is not used alone.
-3. **Active.** The newest write to the app's own preferences, saved state, caches or support folder.
-4. **Never opened.** No record at all. These are ordered by how long the bundle has been on disk.
+- **In use** means a process is running from inside the bundle, including a background helper.
+- **Open record** uses Spotlight’s last-opened date, which can miss login items.
+- **File activity** means a write to preferences, saved state, caches, HTTP storage or
+  application support is newer than the last recorded opening. An updater can write files too.
+- **Unknown** means Cull found neither record. If it can estimate when the bundle arrived
+  from file dates, Cull shows that month and uses it for the cutoff. With no usable date, an
+  app stays out of time-based suggestions.
 
-**Screen Time** is optional and requires Full Disk Access. It adds recent usage from this Mac
-to step 2, which can help with apps that open at login. The panel counts apps in Cull that match
-the usage log. Each app counts once because macOS records usage by bundle identifier. It cannot
-tell which copy you used. Choose **Show all apps, most recent first** to see time spent over
-the last few weeks, including apps outside your current cutoff.
+**Screen Time** starts off and requires Full Disk Access. It adds recent usage on this Mac
+and can supply a later opening date. macOS records time by bundle identifier, so the same
+record can cover several copies. The panel counts each matching app once. Choose
+**Show all apps, most recent first** to see usage beyond the cutoff.
 
-**Keep.** Point at an app in the list and click **Keep** to skip it in cleanup and monthly
-reminders. Cull saves the bundle identifier in local preferences for all copies, or the path if
-there’s no identifier. Kept apps stay in **All apps** and **Security**. Click the kept count above
-the list and choose **Suggest again** to undo this choice.
+**Keep** excludes an app from cleanup and monthly reminders. Choose it on a row or during
+inspection. The choice covers all copies with the same identifier or the exact path if
+there’s no identifier. Kept apps remain in All apps, search and Security. Open the kept
+count above the list and choose **Suggest again** to reverse the choice.
+
+## Inspect one app
+
+Drop a local `.app` on the window, press ⌘O or right-click a row. Cull checks that copy
+without launching it or selecting it for removal. You can inspect an unopened download
+even when it’s absent from the list. An unlisted app gets a signature check and bundle
+size only. It can’t borrow a listed copy’s files or removal action.
+
+Use the actual app bundle. The inspector rejects remote volumes, links that redirect
+the path, malformed metadata and property lists larger than 16 MiB.
+
+For a listed app, the storage bar separates the app, matches in `~/Library/Caches` and
+other related files. The estimate omits files that a remaining copy could own.
+**Review removal** starts a fresh review of that path alone, keeping any other selections
+separate. The read-only command `Cull --inspect /path/to/Example.app` checks a single copy
+without updating signing history.
 
 ## What it removes
 
-The app bundle, plus Library entries whose name is exactly the app's bundle identifier or name, or
-extends the identifier at a dot (`com.acme.app.helper`). Nothing is matched by substring. Data that
-another installed app could own is left alone. Everything goes to the Trash; nothing is deleted.
+Only apps directly inside `/Applications` or `~/Applications`, or one folder below them,
+are eligible. Cull excludes running apps, kept apps, nested bundles and both Cull builds.
+**Unused** estimates the size of eligible copies. **All apps** and search show all listed
+copies, including ones outside the removal folders. These totals exclude optional files.
 
-Apps that need an administrator password are handed to Finder, which asks for it once.
+Review starts with the chosen apps alone. Check a path to include it or choose
+**Include user caches** to check just the matches under `~/Library/Caches`. Even caches can
+hold personal downloads. **App only** or **Apps only** clears all additional choices. Use
+the magnifying glass to reveal a path in Finder. The total reflects the current checkboxes.
+Nothing moves until you click **Move to Trash**.
 
-`Cull --selftest` proves the whole path on the Mac it runs on without touching anything of yours:
-it makes a throwaway app in `~/Applications` with three files in `~/Library`, removes it the way
-the window does, checks every piece reached the Trash, puts it all back, checks again, and deletes
-what it made.
+[LeftoverFinder](../Sources/CullCore/LeftoverFinder.swift) checks direct children of specific
+user and system Library folders. Matches use an app’s identifier, an extension of that
+identifier at a dot, or an exact name in selected folders. Group Containers have separate
+identifier rules. Cull skips ambiguous matches it recognizes, symlinks and protected paths.
+File names can’t prove ownership. Check the paths before including anything.
+
+Cull rechecks the inventory, running state, selected paths and file identities before
+removal. A detected change stops the review. Newly discovered files are never added to your
+choices. If any selected app fails to move or its move can’t be verified, all related files
+stay in place. Other apps in the batch may already have moved. Cull rechecks any included
+files after the apps move in case something changed while Finder was waiting. Individual
+files can still fail to move. Cull reports problems and records confirmed moves.
+
+macOS may ask for permission to control Finder. Finder may request an administrator password.
+There’s no privileged helper. The operating system can still change a path between a check
+and a move.
 
 ## Undo
 
-Every removal leaves a receipt: where each piece was and where it sits in the Trash. Undo in the
-footer, or Undo in the top bar for older removals, moves everything back. A receipt lasts until the
-Trash is emptied.
+The footer’s **Undo** restores the last batch. The top bar lists earlier removals. Receipts
+record the paths of items that reached the Trash in `~/Library/Application Support/Cull/receipts.json`.
+New receipts also record file identities so a different item under the same Trash name
+can’t silently take the old one’s place.
+
+Restoration needs the original item in the Trash, access to it and a free destination.
+For older receipts without file identities, use **Show in Trash** to verify the items
+and choose **Put Back** in Finder. A differently signed build can lose access to things
+another copy moved. Emptying the Trash ends recovery through Cull.
+
+Trash still occupies disk space. The estimates use Spotlight and allocated file sizes.
+APFS clones, shared blocks, inaccessible files and snapshots can change how much space
+is actually recovered.
 
 ## Security check
 
-Open **Security** to check each app’s signature on your Mac. Cull asks macOS to verify the
-signed files and identify the signer without launching the app or contacting a service.
-Click an app to see the details for each copy. **Unconfirmed offline** means macOS couldn’t
-confirm notarization from local records. The app may still be notarized.
+Open **Security** to verify signatures on this Mac. Cull asks macOS to check the signed
+files, nested code and signer with network access disabled for verification. Select a row
+to see the result for each copy. Search by app, signing name or team ID. Filtering the
+list leaves all checks and timeline warnings active.
 
-After a completed check, Cull saves the last verified signer for each path in
-`~/Library/Application Support/Cull/signers.json`. **Signer changed** means a different team
-signed the app at that location since the last verified check. A new path starts its own history.
-**Stop** leaves the previous history in place. The command `Cull --security` also leaves it
-unchanged.
+**Unconfirmed offline** means local records didn’t confirm notarization. A valid signature
+identifies the signing team when verifiable and helps check file integrity. Neither signing
+nor notarization can guarantee an app is safe. Cull doesn’t scan for malware or look up
+known vulnerabilities.
+
+After a completed check, Cull remembers the first verified team per path in
+`~/Library/Application Support/Cull/signers.json`. **Signer changed** stays visible across
+rescans. If you confirm the change with the developer, choose **Remember new team** in
+signing details. Cull rechecks that copy before saving. A new path starts its own history.
+Teams already overwritten in older versions can’t be recovered. **Stop**, individual
+inspections and `Cull --security` leave the history unchanged.
 
 ## Monthly reminder
 
-Off by default. Turning it on from Reminder in the top bar registers a launchd job
-(`~/Library/LaunchAgents/dev.melkey.Cull.nudge.plist`) that runs `Cull --nudge` on the 1st of each
-month and posts one notification if apps have been unused for six months. Turning it off removes
-the job.
+This is optional. Reminder installs `~/Library/LaunchAgents/dev.melkey.Cull.nudge.plist`.
+On the first of each month at 10 a.m., launchd runs `Cull --nudge`. It posts at most one
+notification for eligible apps unused for six months. **Keep** applies even if the window
+is closed. Turning the reminder off removes the job.
 
 ## Activity log
 
-Cull writes down what it does in `~/Library/Logs/Cull/activity.log`, a text file only your account
-can read. Nothing sends it anywhere. Log in the top bar shows the latest entries, opens the file in
-Finder, clears it, and has the switch that turns it off; turning it off is the last line written.
+**Log** shows recent events, opens the file in Finder, clears it or turns logging off.
+The log starts on and records scans, reviews, moves with paths, Undo, failures, settings,
+signature check counts and reminders. Searches and read-only commands are omitted. At
+1 MB, `~/Library/Logs/Cull/activity.log` rotates to `activity.1.log`. Cull keeps one older
+file. Review app names and paths before sharing any log.
 
-One line per event: the time, the kind, and the details, separated by tabs.
-
-```
-2026-12-12T17:43:02-0800	scan	56 apps in 111 ms, Screen Time history off
-2026-12-12T17:43:12-0800	removed	Sample App, 1.24 GB, moved to the Trash
-2026-12-12T17:43:12-0800	moved	/Applications/Sample App.app → /Users/you/.Trash/Sample App.app
-```
-
-The log records when Cull opens, scans, reviews, removals with every path moved and where it went,
-undo operations, failures, setting changes, signature check counts and monthly reminders.
-It skips pointer movements, selections, searches and read-only commands. At 1 MB the file is set
-aside as `activity.1.log`, replacing the one before it.
+Cull Preview uses separate preferences, `Cull Preview` support and log folders, and a
+`dev.melkey.CullPreview.nudge` job. It works with real apps and the same macOS Trash.
 
 ## Why it is quick
 
-Cull does its work in its own process: no `mdls` or `du` child processes, no cache to go stale.
-
-- **Scan.** Spotlight is asked in-process for each app's size and dates, the apps are inspected
-  side by side across the processor's cores, and an app Spotlight has no size for is measured with
-  `fts`, which reads sizes straight from the file system.
-- **Review.** Leftovers are sized side by side the same way.
-- **Icons.** Each icon is drawn once at the size it is shown and kept, rather than holding the
-  system's 1024-pixel original for every app.
-- **At rest.** Nothing redraws unless an icon is mid-crumble, and nothing runs when the window is
-  closed.
-
-The figures, and how to reproduce them, are in the README's
-[benchmark section](../README.md#benchmark).
+The scan reads Spotlight in process and inspects apps in parallel. When a size is missing,
+Cull walks the file tree with `fts`. Review measures related paths on demand. The interface
+reuses icons at their display size. See the [benchmark](../README.md#benchmark) for the
+original comparison and its limits.
 
 ## Known limits
 
-- Data nested under a vendor folder (`Application Support/Google/Chrome`) is not found.
-- Background daemons installed outside the bundle keep running until the next restart.
-- Apps kept inside a Library folder, such as games Steam manages, are not listed.
-- An app outside the Applications folders that has never been opened is not listed, and with
-  Spotlight off only the Applications folders are searched.
-- A valid signature and notarization can’t guarantee an app is safe. Cull doesn’t scan for
-  malware or look up known flaws in specific versions.
+- Data nested inside a vendor folder such as `Application Support/Google/Chrome` is missed.
+- Background services outside an app bundle can continue running. For an app with its own
+  uninstaller, follow the [developer’s removal instructions](https://support.apple.com/en-us/102610).
+- Apps managed inside a Library folder, including many Steam games, are absent from the list.
+- A missing or stale Spotlight record, a disconnected drive or restricted file access can
+  hide copies and data. Leave optional files unchecked when unsure.
 
 ## Odds and ends
 
-- The first design, a heat map of tiles, is kept at the git tag `heatmap-v1`
-  (`git checkout heatmap-v1 && ./scripts/bundle.sh` rebuilds it).
-- The logo, an ember app tile breaking into dust, is drawn by `swift scripts/make-icon.swift`,
-  which writes `Support/AppIcon.icns`, `Support/logo.png` and `Support/logo-mark.png`.
-- The interface is set in Geist and Geist Mono, bundled from `Support/Fonts` under the SIL Open
-  Font License (`Support/Fonts/OFL.txt`).
-- The pictures in the README are drawn by `Cull --snapshot <folder> --demo` from invented apps, so
-  they show nobody's Mac.
+The original heat map is tagged `heatmap-v1`. The app icon comes from
+[make-icon.swift](../scripts/make-icon.swift). Geist and Geist Mono are bundled under
+the [SIL Open Font License](../Support/Fonts/OFL.txt). The screenshots use fictional apps
+from `Cull --snapshot <folder> --demo`.

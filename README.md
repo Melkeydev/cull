@@ -26,7 +26,7 @@ subscription. You can start without granting Full Disk Access.
 3. **Change your mind.** Click **Undo** to put items back. Keep them in the Trash until you’re
    sure. Once you empty it, Cull can’t restore those items.
 
-[How Cull decides what’s unused and which files belong to an app](docs/how-it-works.md) ·
+[How v0.1.4 finds unused apps and related files](https://github.com/Melkeydev/cull/blob/v0.1.4/docs/how-it-works.md) ·
 [What we’ve tested](CHECKLIST.md) · [Report a bug](https://github.com/Melkeydev/cull/issues)
 
 ## Security demo
@@ -112,28 +112,28 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 
 ## Development
 
-Run `swift test` with Swift 6 and build with `./scripts/bundle.sh`.
-[Contributing](CONTRIBUTING.md) covers the throwaway removal test and screenshots.
-[Security](SECURITY.md) explains how to report a security problem.
+[Preview the next version](docs/preview.md) with a fictional app or build it alongside Cull.
+The preview adds Finder drops, Keep, app-only review by default and persistent signer warnings.
 
-For an interactive **preview**, open [docs/try.html](docs/try.html) in a browser from a local
-checkout. It uses one fictional app and never accesses your files. Keep and app-only review by
-default are experiments beyond v0.1.4.
+[How the preview works](docs/how-it-works.md) · [Research](docs/research.md) ·
+[Measuring adoption](docs/adoption.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <details>
 <summary>Read-only commands and local tests</summary>
 
 ```sh
-swift test                                             # core tests, in throwaway folders only
+swift test                                             # core and app tests with disposable files
+./scripts/bundle.sh                                     # local source build
 build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores an app it makes itself
 build/Cull.app/Contents/MacOS/Cull --list              # the scan as text
-build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # what removing an app would move
+build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # apps and optional paths
+build/Cull.app/Contents/MacOS/Cull --inspect /System/Applications/TextEdit.app
 build/Cull.app/Contents/MacOS/Cull --security Cull     # check signatures without updating history
-build/Cull.app/Contents/MacOS/Cull --snapshot shots    # draws every screen to PNG files
+build/Cull.app/Contents/MacOS/Cull --snapshot shots --demo  # PNGs with fictional apps
 ./scripts/bench.sh                                     # Cull's own timings on this Mac
 ```
 
-Commands that scan a Mac only read. The self-test creates and removes its own fixtures.
+Scan commands leave apps and signing history unchanged. The self-test creates and removes its own fixtures.
 
 </details>
 

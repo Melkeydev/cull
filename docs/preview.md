@@ -1,0 +1,50 @@
+# Try the Cull preview
+
+This is an unreleased experiment. The [signed v0.1.4 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.4)
+has different defaults, including preselected related files.
+
+**Try it without touching any apps.** Open [try.html](try.html) from a local checkout or
+run `open docs/try.html`. Everything in the interactive example is fictional. The sample
+works offline. Its download button links to the signed beta.
+
+## Inspect a single app
+
+Drop an app on the Cull window or press ⌘O. Check the path, size and signer without
+launching it. Choose **Keep** to skip cleanup and reminders. Security still checks it.
+Search with ⌘F to find a recent app or another copy beyond the current cutoff.
+
+![An inspection of Studio Reel shows 8.09 GB across the app, caches and other files. The signing team changed.](preview/inspect.png)
+
+## Decide what stays
+
+**Review removal** starts with the chosen app alone. Here the 724 MB of caches and
+1.92 GB of other data stay in place. The magnifying glass reveals the actual location.
+
+![Only the 5.45 GB app is selected. Both related paths are unchecked.](preview/review-app.png)
+
+Undo needs the original items in the Trash and space at their former paths. Moving files
+to the Trash doesn’t immediately free disk space.
+
+## Check a change in signer
+
+**Security** looks for a different verified team at the same path. A warning survives
+rescans until you choose **Remember new team**. Check with the developer first. A valid
+signature can’t guarantee safety.
+
+![A fictional browser has a new team ID. Remember new team sets the baseline for this path.](preview/signer.png)
+
+## Run the native app locally
+
+On macOS 14 or later with Swift 6, run these commands from this checkout.
+
+```sh
+./scripts/bundle.sh --preview
+open "build/Cull Preview.app"
+```
+
+The preview is ad hoc signed. It uses separate settings, activity logs, reminders, signing
+history and Undo records. **Move to Trash acts on real files.** For a disposable test, run
+`"build/Cull Preview.app/Contents/MacOS/Cull Preview" --selftest`. It creates its own sample
+app and checks both removal choices through the real Trash and Undo.
+
+[How it works](how-it-works.md) · [Why these changes](research.md) · [Test instructions](../CONTRIBUTING.md)
