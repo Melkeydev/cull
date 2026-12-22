@@ -44,6 +44,15 @@ enum Snapshot {
             model.filter = .all
             model.ascending = false
             await draw(ContentView(model: model), window, to: folder.appending(path: "all.png"))
+            if isDemo, let app = model.visible.first(where: { $0.usage != .running }) {
+                model.hovered = app.id
+                await draw(ContentView(model: model), window, to: folder.appending(path: "keep-hover.png"))
+                model.setKept(true, for: app)
+                await draw(ContentView(model: model), window, to: folder.appending(path: "kept.png"))
+                await draw(KeptPanel(model: model), CGSize(width: 340, height: 137),
+                           titleBar: false, to: folder.appending(path: "kept-panel.png"))
+                model.setKept(false, for: app)
+            }
             model.filter = .year
             model.sort(by: .size)
             await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "small.png"))

@@ -55,8 +55,10 @@ enum Nudge {
             scanner.history = history
         }
         let apps = AppInventory(scanner.scan().filter { !$0.isCull }).apps
-        guard let message = NudgeAgent.message(for: apps, idleDays: idleDays, idleLabel: idleLabel) else {
-            say("No app has been unused for \(idleLabel). Nothing to say.")
+        guard let message = NudgeAgent.message(
+            for: apps, idleDays: idleDays, idleLabel: idleLabel, excluding: Preference.keptApps
+        ) else {
+            say("No apps to suggest after \(idleLabel).")
             return
         }
         print(message.title, message.body, separator: "\n")

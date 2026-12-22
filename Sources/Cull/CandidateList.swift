@@ -20,21 +20,24 @@ struct CopiesSheet: View {
                     ForEach(copies) { copy in
                         let canRemove = policy.permitsApp(copy.url)
                         let running = copy.usage == .running
+                        let kept = model.isKept(copy)
+                        let disabled = running || !canRemove || kept
                         Hairline()
                         HStack(spacing: 10) {
                             Button { model.toggleCopy(copy) } label: {
-                                Checkbox(isOn: model.selection.contains(copy.id))
+                                Checkbox(isOn: !kept && model.selection.contains(copy.id))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Select \(copy.url.path)")
-                            .disabled(running || !canRemove)
-                            .opacity(running || !canRemove ? 0.3 : 1)
+                            .disabled(disabled)
+                            .opacity(disabled ? 0.3 : 1)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(copy.url.path).font(.body).lineLimit(1).truncationMode(.middle).help(copy.url.path)
                                 HStack {
                                     if let version = copy.version { Text("v\(version)") }
                                     Text(copy.size.fileSize)
-                                    if running { Text("Running") }
+                                    if kept { Text("Kept").foregroundStyle(Theme.emberSolid) }
+                                    else if running { Text("Running") }
                                     else if !canRemove { Text("Outside Cull’s removal folders") }
                                 }
                                 .font(.small).foregroundStyle(Theme.secondary)
@@ -63,6 +66,7 @@ struct CopiesSheet: View {
 /// second click reverses it.
 struct CandidateList: View {
     @Bindable var model: AppModel
+    @State private var showingKept = false
 
     private static let lastUsedWidth: CGFloat = 92
     private static let sizeWidth: CGFloat = 72
@@ -92,6 +96,17 @@ struct CandidateList: View {
                 heading("App", .name)
                     .padding(.leading, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                let count = model.kept.count
+                if count > 0 {
+                    Button { showingKept = true } label: {
+                        Label("\(count) kept", systemImage: "bookmark.fill")
+                            .font(.geist(12, .medium)).foregroundStyle(Theme.emberSolid)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show kept apps and allow suggestions again")
+                    .padding(.trailing, 12)
+                    .popover(isPresented: $showingKept) { KeptPanel(model: model) }
+                }
                 heading("Last used", .lastUsed)
                     .frame(width: Self.lastUsedWidth, alignment: .leading)
                 heading("Size", .size)
@@ -108,13 +123,15 @@ struct CandidateList: View {
                             app: app, trust: model.trust(for: app),
                             copyCount: model.inventory.copies[app.id]?.count ?? 1,
                             isSelected: model.isSelected(app), isHovered: model.hovered == app.id,
+                            isKept: model.isKept(app), toggleKeep: { model.setKept(!model.isKept(app), for: app) },
                             toggle: { model.toggle(app) }, showDetails: { model.detail = app },
                             inspect: { model.inspect([app.url]) }
                         )
                         .onHover { model.hovered = $0 ? app.id : nil }
                     }
                     if model.visible.isEmpty && !model.isScanning {
-                        Text(model.search.isEmpty ? "Nothing has been unused that long." : "No app matches that name.")
+                        let message = model.kept.isEmpty ? "Nothing has been unused that long." : "No more apps to suggest at this cutoff."
+                        Text(model.search.isEmpty ? message : "No app matches that name.")
                             .font(.body)
                             .foregroundStyle(Theme.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,18 +168,28 @@ struct CandidateList: View {
         let copyCount: Int
         let isSelected: Bool
         let isHovered: Bool
+        let isKept: Bool
+        let toggleKeep: () -> Void
         let toggle: () -> Void
         let showDetails: () -> Void
         let inspect: () -> Void
 
-        private static let badgeColumn: CGFloat = 40
+        @FocusState private var keepFocused: Bool
+        private static let keepColumn: CGFloat = 46
+        private static let badgeColumn: CGFloat = 34
         private static let inset: CGFloat = 14
 
         var body: some View {
             let isRunning = app.usage == .running
+            let showKeep = isHovered || isKept || keepFocused
+            let keepTitle = isKept ? "Suggest again" : copyCount > 1 ? "Keep all copies" : "Keep"
+            let keepPadding = showKeep ? Self.keepColumn : 0
+            let trailingSpace: CGFloat = trust?.needsReview == true ? Self.badgeColumn : (showKeep ? 8 : 0)
             Button(action: toggle) {
                 HStack(spacing: 0) {
-                    if copyCount > 1 {
+                    if isKept {
+                        Image(systemName: "bookmark.fill").foregroundStyle(Theme.emberSolid).frame(width: 16)
+                    } else if copyCount > 1 {
                         Image(systemName: "square.stack")
                             .foregroundStyle(isSelected ? Theme.emberSolid : Theme.secondary)
                             .frame(width: 16)
@@ -189,9 +216,10 @@ struct CandidateList: View {
                         }
                         .font(.small)
                         .lineLimit(1)
+                        .padding(.trailing, keepPadding)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.trailing, trust?.needsReview == true ? Self.badgeColumn : 0)
+                    .padding(.trailing, trailingSpace)
                     Text(app.lastUsedText())
                         .font(.geist(13))
                         .lineLimit(1)
@@ -209,11 +237,33 @@ struct CandidateList: View {
             .buttonStyle(.plain)
             .help(copyCount > 1 ? "View each copy and its location" : app.basisExplanation)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: Text(keepTitle), toggleKeep)
             .contextMenu {
                 if copyCount == 1 { Button("Inspect app", action: inspect) }
+                Button(keepTitle, action: toggleKeep)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
             }
-            // Keep the warning separate from the button that selects an app for removal.
+            // Independent controls. Neither action can select this row for removal.
+            .overlay(alignment: .bottomTrailing) {
+                Button(action: toggleKeep) {
+                    Text(isKept ? "Kept" : "Keep")
+                        .font(.geist(12, .medium))
+                        .foregroundStyle(Theme.emberSolid)
+                        .padding(.horizontal, 6)
+                        .frame(height: 20)
+                        .background(Theme.emberSolid.opacity(0.12), in: .capsule)
+                        .frame(width: Self.keepColumn, height: 24)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($keepFocused)
+                .accessibilityLabel(isKept ? "Suggest \(app.name) again" : "Keep \(app.name)")
+                .help(isKept ? "Suggest this app again" : "\(keepTitle) and skip future reminders")
+                .opacity(showKeep ? 1 : 0)
+                .allowsHitTesting(showKeep)
+                .padding(.bottom, 5)
+                .padding(.trailing, Self.inset + CandidateList.sizeWidth + CandidateList.lastUsedWidth + trailingSpace)
+            }
             .overlay(alignment: .trailing) {
                 if let trust, trust.needsReview {
                     let title = "\(app.name) · \(trust.displayLabel(grouped: copyCount > 1))"

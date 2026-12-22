@@ -53,6 +53,11 @@ the usage log. Each app counts once because macOS records usage by bundle identi
 tell which copy you used. Choose **Show all apps, most recent first** to see time spent over
 the last few weeks, including apps outside your current cutoff.
 
+**Keep.** Point at an app in the list and click **Keep** to skip it in cleanup and monthly
+reminders. Cull saves the bundle identifier in local preferences for all copies, or the path if
+there’s no identifier. Kept apps stay in **All apps** and **Security**. Click the kept count above
+the list and choose **Suggest again** to undo this choice.
+
 ## What it removes
 
 The app bundle, plus Library entries whose name is exactly the app's bundle identifier or name, or

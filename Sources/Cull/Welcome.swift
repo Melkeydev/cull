@@ -149,7 +149,7 @@ struct Welcome: View {
     private var headline: String {
         switch stop {
         case .intro:
-            let idle = model.inventory.apps.filter { $0.idleDays() >= IdleFilter.halfYear.days && $0.usage != .running }
+            let idle = model.availableApps.filter { $0.idleDays() >= IdleFilter.halfYear.days && $0.usage != .running }
             if model.isScanning && model.apps.isEmpty { return "Looking through your apps." }
             return switch idle.count {
             case 0: "Nothing here has gathered dust yet."
@@ -165,7 +165,7 @@ struct Welcome: View {
     private var explanation: String {
         switch stop {
         case .intro:
-            let idle = model.inventory.apps.filter { $0.idleDays() >= IdleFilter.halfYear.days && $0.usage != .running }
+            let idle = model.availableApps.filter { $0.idleDays() >= IdleFilter.halfYear.days && $0.usage != .running }
             let held = idle.isEmpty
                 ? "" : "You have not used \(idle.count == 1 ? "it" : "them") in six months, and \(idle.count == 1 ? "it holds" : "together they hold") \(idle.reduce(0) { $0 + $1.size }.fileSize). "
             return held + "Cull shows when you last used each app and moves the ones you pick to the Trash, along with the files they left around your Mac. Three things make that safe and easy."
@@ -190,7 +190,7 @@ extension AppModel {
     /// Up to four of your own apps for the tour to show: the largest ones gathering dust, or the
     /// longest unused if none are, ordered from most recently used to least.
     var tourApps: [AppInfo] {
-        let resting = inventory.apps.filter { $0.usage != .running }
+        let resting = availableApps.filter { $0.usage != .running }
         let dusty = resting.filter { $0.idleDays() >= IdleFilter.halfYear.days }.sorted { $0.size > $1.size }
         let chosen = dusty.isEmpty ? Array(resting.sorted { $0.idleSince < $1.idleSince }.prefix(4)) : Array(dusty.prefix(4))
         return chosen.sorted { $0.idleSince > $1.idleSince }
@@ -198,7 +198,9 @@ extension AppModel {
 
     /// The notification the reminder would send today, and whether it is the real one.
     var reminderPreview: (title: String, body: String, isReal: Bool) {
-        if let real = NudgeAgent.message(for: inventory.apps, idleDays: Nudge.idleDays, idleLabel: Nudge.idleLabel) {
+        if let real = NudgeAgent.message(
+            for: inventory.apps, idleDays: Nudge.idleDays, idleLabel: Nudge.idleLabel, excluding: keptApps
+        ) {
             return (real.title, real.body, true)
         }
         return ("3 apps unused for \(Nudge.idleLabel) or more", "They take up 4.2 GB. Open Cull to review them.", false)

@@ -137,7 +137,7 @@ struct InspectAppSheet: View {
                 Spacer(minLength: 0)
                 Button("Done") { dismiss() }
                     .buttonStyle(SecondaryButtonStyle()).keyboardShortcut(.cancelAction)
-                if target.canReview(in: model.apps) {
+                if !model.isKept(app), target.canReview(in: model.apps) {
                     Button("Review removal") {
                         reviewAfterDismiss = target
                         dismiss()
@@ -181,6 +181,7 @@ struct InspectAppSheet: View {
 
     private var footnote: String {
         if !target.listed { return "Inspect only. Cull didn’t open the app. A signature can’t guarantee safety." }
+        if model.isKept(app) { return "Kept. Choose Suggest again in the kept apps list to allow removal." }
         if app.usage == .running { return "This app is running. Quit it and rescan to review removal." }
         if !target.canReview(in: model.apps) { return "Inspect only. Cull can’t remove this copy from its location." }
         return "A signature can’t guarantee safety. Nothing moves until you confirm."
