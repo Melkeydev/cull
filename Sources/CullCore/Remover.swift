@@ -146,7 +146,7 @@ public struct Remover: Sendable {
         }
         let movedBundles = await trash(bundles, into: &report)
 
-        var movedFiles: [URL: URL] = [:]
+        var movedFiles: [URL: Receipt.Item] = [:]
         if report.failed.isEmpty {
             var seen: Set<URL> = []
             var leftovers: [URL] = []
@@ -165,10 +165,8 @@ public struct Remover: Sendable {
 
         for request in requests {
             guard let bundle = movedBundles[request.app] else { continue }
-            let files = request.leftovers.compactMap { url in
-                movedFiles.removeValue(forKey: url).map { Receipt.Item(original: url, trashed: $0) }
-            }
-            let items = [Receipt.Item(original: request.app, trashed: bundle)] + files
+            let files = request.leftovers.compactMap { movedFiles.removeValue(forKey: $0) }
+            let items = [bundle] + files
             // Only a complete move accounts for all bytes in the review.
             let bytes = files.count == request.leftovers.count
                 ? request.bytes : DiskSize.of(items.map(\.trashed)).reduce(0, +)
@@ -182,37 +180,60 @@ public struct Remover: Sendable {
     public func restore(_ receipt: Receipt) async -> [URL: String] {
         var failures: [URL: String] = [:]
         var items: [Receipt.Item] = []
+        let manual = receipt.requiresManualRestore
         for (index, item) in receipt.items.enumerated() {
             let permitted = index == 0 ? policy.permitsApp(item.original) : policy.permitsLeftover(item.original)
-            if permitted && policy.permitsTrashItem(item.trashed) {
-                items.append(item)
-            } else {
+            if manual {
+                failures[item.original] = "Check this older removal in Finder before putting it back."
+            } else if index > 0 && items.isEmpty {
+                failures[item.original] = "Left in the Trash because the app couldn’t be put back."
+            } else if !permitted || !policy.permitsTrashItem(item.trashed) {
                 failures[item.original] = "Not somewhere Cull restores to."
+            } else if !item.matches(item.trashed) {
+                failures[item.original] = "Cull couldn’t verify the original item in the Trash."
+            } else if !FileIdentity.isAbsent(item.original) {
+                failures[item.original] = "Something else is already there."
+            } else {
+                items.append(item)
             }
         }
-        guard items.first?.original == receipt.items.first?.original else { return failures }
-        return failures.merging(await trasher.putBack(items)) { _, new in new }
+        guard !items.isEmpty else { return failures }
+        failures.merge(await trasher.putBack(items)) { _, new in new }
+        for item in items where failures[item.original] == nil {
+            if !item.matches(item.original) || !FileIdentity.isAbsent(item.trashed) {
+                failures[item.original] = "Couldn’t confirm the restore. Check Finder."
+            }
+        }
+        return failures
     }
 
     /// Silence from Finder doesn't prove the move succeeded. Check both ends before
     /// including an item in Undo or moving data that might still be in use.
-    private func trash(_ urls: [URL], into report: inout RemovalReport) async -> [URL: URL] {
-        guard !urls.isEmpty else { return [:] }
-        var locations: [URL: URL] = [:]
-        let outcome = await trasher.trash(urls)
+    private func trash(_ urls: [URL], into report: inout RemovalReport) async -> [URL: Receipt.Item] {
+        // Finder can return the destinations in a different order. Record the sources first.
+        var sources: [(URL, FileIdentity)] = []
         for url in urls {
-            var entry = stat()
+            if let identity = FileIdentity(url) {
+                sources.append((url, identity))
+            } else {
+                report.failed[url] = "Couldn’t verify the item to move. Check Finder."
+            }
+        }
+        guard !sources.isEmpty else { return [:] }
+        var moved: [URL: Receipt.Item] = [:]
+        let outcome = await trasher.trash(sources.map(\.0))
+        for (url, identity) in sources {
             if let reason = outcome.failed[url] {
                 report.failed[url] = reason
             } else if let destination = outcome.locations[url], policy.permitsTrashItem(destination),
-                      lstat(destination.path, &entry) == 0,
-                      lstat(url.path, &entry) != 0, errno == ENOENT {
+                      FileIdentity.isAbsent(url),
+                      let item = Receipt.Item(original: url, trashed: destination, matching: identity) {
                 report.removed.append(url)
-                locations[url] = destination
+                moved[url] = item
             } else {
                 report.failed[url] = "Couldn’t confirm the move to the Trash. Check Finder."
             }
         }
-        return locations
+        return moved
     }
 }
