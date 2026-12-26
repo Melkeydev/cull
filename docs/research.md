@@ -10,7 +10,7 @@ Cull user’s decision.
 |---|---|---|
 | [AppCleaner](https://freemacsoft.net/appcleaner/) starts with a drop. [Pearcleaner](https://github.com/alienator88/Pearcleaner) also accepts Finder and CLI input. An [HN reader](https://news.ycombinator.com/item?id=47631403) questioned switching when their only need was to uninstall one app. | Search across every listed copy or drop one trial app, even if it was opened yesterday. | People can find the right path without changing the cutoff. Dropping a file never selects it for removal. |
 | A reader wanted both [an explanation of inactivity](https://news.ycombinator.com/item?id=46352959) and [an estimate before deletion](https://news.ycombinator.com/item?id=46353110). [CleanMyMac](https://macpaw.com/support/cleanmymac/knowledgebase/uninstaller) offers a six-month threshold and an ignore list. | Put the biggest candidates first, label missing use records and remember **Keep**. | Rarely used apps stay out of suggestions and reminders while every copy stays in Security. |
-| [HN](https://news.ycombinator.com/item?id=49219575) discussed saving settings. [r/macapps](https://www.reddit.com/r/macapps/comments/1ppqka5/) asked whether Group Containers can be shared. [Pearcleaner issues](https://github.com/alienator88/Pearcleaner/issues/587) include reports of project files in results. | Start with app-only removal. Let the user reveal each path and opt into related data. | A user can predict the Trash contents, cancel, and undo an explicit move. |
+| [HN](https://news.ycombinator.com/item?id=49219575) discussed saving settings. [r/macapps](https://www.reddit.com/r/macapps/comments/1ppqka5/) asked whether Group Containers can be shared. [Pearcleaner issues](https://github.com/alienator88/Pearcleaner/issues/587) include reports of project files in results. | Exclude shared paths, show the included files and offer **App only** to preserve settings. | A user can predict the Trash contents, cancel, and undo an explicit move. |
 | [Apple](https://support.apple.com/en-us/102445) describes signing and notarization. [The Bartender discussion](https://news.ycombinator.com/item?id=40579660) shows why a change in ownership can matter. | Show the signing team and changes for that exact copy offline. | A changed team stays visible through a rescan. Users understand that a signature cannot guarantee safety. |
 | [Mac users](https://www.reddit.com/r/macapps/comments/1omuyo8/) ask which download to trust. An [HN reader](https://news.ycombinator.com/item?id=47014402) asked to see a product before installing. | Pair one official signed download with a short, reproducible example using fictional files. | Can someone tell which features ship in the beta and what the sample will do? |
 
@@ -39,7 +39,7 @@ self-selected issue forms. Historical reports can be duplicates or already fixed
   rule can catch active data. Recheck ownership before moving files.
 - Mole’s [review logic](https://github.com/tw93/Mole/blob/29411fd4ff90635adc4a11ca477bd956c87e8aa7/lib/uninstall/review.sh#L3-L43)
   makes exceptions for offline music, model files and profiles. Even a cache can matter to its
-  owner. Cull should leave related data in place by default.
+  owner. The preview lets people reveal any path and uncheck files before confirming.
 
 ## What is changing
 

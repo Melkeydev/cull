@@ -237,7 +237,7 @@ struct ContentView: View {
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
         } else if model.lastRemoval == nil {
-            Text("Select apps to review what would move to the Trash. Nothing moves until you confirm.")
+            Text("Select apps to review their caches and related files. Nothing moves until you confirm.")
                 .font(.body)
                 .foregroundStyle(Theme.secondary)
         }

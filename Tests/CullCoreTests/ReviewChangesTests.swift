@@ -23,7 +23,6 @@ import Testing
         let box = try Sandbox()
         defer { box.cleanUp() }
         var plan = try review(in: box)
-        plan.setUserCachesIncluded(true)
         #expect(plan.stillMatches(scan(box), finder: box.finder))
         try box.touch("Preferences/\(id).plist", in: box.userLibrary)
         #expect(plan.stillMatches(scan(box), finder: box.finder))
@@ -31,7 +30,7 @@ import Testing
 
         try box.makeApp("Copy.app", bundleID: id)
         #expect(!plan.stillMatches(scan(box), finder: box.finder))
-        plan.keepAllFiles()
+        plan.setAllFilesIncluded(false)
         #expect(plan.stillMatches(scan(box), finder: box.finder))
     }
 
@@ -53,9 +52,9 @@ import Testing
         let folder = try #require(plan.entries.first?.items.first?.id)
         try FileManager.default.moveItem(at: folder, to: box.root.appending(path: "Moved"))
         try box.touch("Caches/\(id)/new", in: box.userLibrary)
-        #expect(plan.stillMatches(scan(box), finder: box.finder))
-        plan.setUserCachesIncluded(true)
         #expect(!plan.stillMatches(scan(box), finder: box.finder))
+        plan.setAllFilesIncluded(false)
+        #expect(plan.stillMatches(scan(box), finder: box.finder))
     }
 
     @Test func aNewVersionOrRunningAppStopsTheMove() throws {
@@ -87,9 +86,7 @@ import Testing
     func recheckFilesAfterFinderMovesAnApp(change: String) async throws {
         let box = try Sandbox()
         defer { box.cleanUp() }
-        var draft = try review(in: box)
-        draft.setUserCachesIncluded(true)
-        let plan = draft
+        let plan = try review(in: box)
         let cache = try #require(plan.requests.first?.leftovers.first)
         let app = try #require(plan.requests.first?.app)
         let remover = Remover(policy: box.policy, trasher: FakeTrasher(in: box), runningBundles: { [] })

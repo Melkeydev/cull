@@ -409,8 +409,8 @@ final class AppModel {
               !entries.contains(where: { isKept($0.app) }) else { return }
         let plan = RemovalPlan(entries: entries)
         self.plan = plan
-        let items = entries.reduce(0) { $0 + $1.items.count }
-        log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) in apps, \(items) optional \(items == 1 ? "item" : "items")")
+        let items = plan.includedCount
+        log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) including \(items) related \(items == 1 ? "item" : "items")")
     }
 
     func remove(_ plan: RemovalPlan) async {

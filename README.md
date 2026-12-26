@@ -21,8 +21,8 @@ Cull is a native macOS app uninstaller. It works offline without an account, ana
 subscription. You can start without granting Full Disk Access.
 
 1. **Find unused apps.** Larger icons mean larger apps. Drag the line to change the cutoff.
-2. **Review the files.** Select an app and review each path. In v0.1.4, untick any related files
-   you want to keep before choosing **Move to Trash**.
+2. **Review the files.** Select an app once. Cull includes its matched caches and related files.
+   Uncheck anything you want to keep, then choose **Move to Trash**.
 3. **Change your mind.** Click **Undo** to put items back. Keep them in the Trash until you’re
    sure. Once you empty it, Cull can’t restore those items.
 
@@ -115,7 +115,7 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 ## Development
 
 [Preview the next version](docs/preview.md) with a fictional app or build it alongside Cull.
-The preview adds Finder drops, Keep, app-only review by default and persistent signer warnings.
+The preview adds Finder drops, Keep, an **App only** shortcut and persistent signer warnings.
 
 [How the preview works](docs/how-it-works.md) · [Research](docs/research.md) ·
 [Measuring adoption](docs/adoption.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
@@ -128,7 +128,7 @@ swift test                                             # core and app tests with
 ./scripts/bundle.sh                                     # local source build
 build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores an app it makes itself
 build/Cull.app/Contents/MacOS/Cull --list              # the scan as text
-build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # apps and optional paths
+build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # apps and included paths
 build/Cull.app/Contents/MacOS/Cull --inspect /System/Applications/TextEdit.app
 build/Cull.app/Contents/MacOS/Cull --security Cull     # check signatures without updating history
 build/Cull.app/Contents/MacOS/Cull --snapshot shots --demo  # PNGs with fictional apps

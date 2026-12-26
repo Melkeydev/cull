@@ -66,7 +66,7 @@ enum Main {
         }
     }
 
-    /// Read-only preview for every named copy. Show optional data separately.
+    /// Read-only preview for every named copy, including the files checked in Review.
     static func printPlan(for names: Set<String>) {
         let installed = AppScanner().scan()
         let matched = installed.filter { !$0.isCull && names.contains($0.name.lowercased()) }
@@ -80,9 +80,9 @@ enum Main {
                 print("\(app.url.path)  \(reason)")
                 continue
             }
-            print("\(app.url.path)  \(app.size.fileSize)  App only by default")
+            print("\(app.url.path)  \(app.size.fileSize)  App")
             for leftover in leftovers[app.url] ?? [] {
-                print("    Optional  \(leftover.url.path)  \(DiskSize.of(leftover.url).fileSize)")
+                print("    Included  \(leftover.url.path)  \(DiskSize.of(leftover.url).fileSize)")
             }
         }
     }

@@ -1,7 +1,7 @@
 # Try the Cull preview
 
-This is an unreleased experiment. The [signed v0.1.4 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.4)
-has different defaults, including preselected related files.
+Look for **Cull Preview** in the top left. The [signed v0.1.4 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.4)
+is a separate build. Finder drops, Keep and persistent signer warnings are preview features.
 
 **Try it without touching any apps.** Open [try.html](try.html) from a local checkout or
 run `open docs/try.html`. Everything in the interactive example is fictional. The sample
@@ -17,10 +17,11 @@ Search with ⌘F to find a recent app or another copy beyond the current cutoff.
 
 ## Decide what stays
 
-**Review removal** starts with the chosen app alone. Here the 724 MB of caches and
-1.92 GB of other data stay in place. The magnifying glass reveals the actual location.
+Select Studio Reel once. **Review removal** includes the 5.45 GB app, 724 MB of caches
+and 1.92 GB of app data, for 8.09 GB in total. Uncheck a path to keep it, or choose
+**App only** to keep all the related files. The magnifying glass reveals each path in Finder.
 
-![Only the 5.45 GB app is selected. Both related paths are unchecked.](preview/review-app.png)
+![Studio Reel and both related paths are included in the 8.09 GB total.](preview/review-app.png)
 
 Undo needs the original items in the Trash and space at their former paths. Moving files
 to the Trash doesn’t immediately free disk space.

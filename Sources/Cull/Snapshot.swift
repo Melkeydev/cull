@@ -59,9 +59,12 @@ enum Snapshot {
                 var single = RemovalPlan(entries: [.init(app: app, items: files)])
                 await draw(ReviewSheet(model: model, plan: single), CGSize(width: 640, height: 310),
                            titleBar: false, to: folder.appending(path: "review-app.png"))
-                single.setUserCachesIncluded(true)
+                single.entries[0].items[1].isIncluded = false
                 await draw(ReviewSheet(model: model, plan: single), CGSize(width: 640, height: 310),
                            titleBar: false, to: folder.appending(path: "review-cache.png"))
+                single.setAllFilesIncluded(false)
+                await draw(ReviewSheet(model: model, plan: single), CGSize(width: 640, height: 310),
+                           titleBar: false, to: folder.appending(path: "review-app-only.png"))
             }
             // Running apps sort first here, to show how rows that cannot be removed look.
             model.filter = .all

@@ -1,7 +1,7 @@
 import CullCore
 import SwiftUI
 
-/// A review starts with apps alone. Each additional path is a separate choice.
+/// The primary action moves the apps and their matched files unless the user opts out.
 struct ReviewSheet: View {
     let model: AppModel
     @State var plan: RemovalPlan
@@ -38,18 +38,22 @@ struct ReviewSheet: View {
 
     private var header: some View {
         let caches = plan.userCaches
+        let hasFiles = plan.entries.contains { !$0.items.isEmpty }
+        let appOnly = plan.includedCount == 0
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 14) {
                 Text(plan.entries.count == 1 ? "Review 1 app" : "Review \(plan.entries.count) apps")
                     .font(.heading).tracking(-0.4)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if plan.includedCount > 0 {
-                    Button(plan.entries.count == 1 ? "App only" : "Apps only") { plan.keepAllFiles() }
-                        .buttonStyle(.plain).font(.small)
-                        .help("Uncheck all related files")
+                if hasFiles {
+                    let title = plan.entries.count == 1 ? "App only" : "Apps only"
+                    Button(appOnly ? "Include all files" : title) { plan.setAllFilesIncluded(appOnly) }
+                        .buttonStyle(.plain).font(.small).foregroundStyle(Theme.emberSolid)
+                        .help(appOnly ? "Include all related files" : "Uncheck all related files")
                 }
-                if !caches.isEmpty {
+                // One cache can already be toggled directly in its row.
+                if caches.count > 1 {
                     let remaining = caches.filter { !$0.isIncluded }
                     let included = remaining.isEmpty
                     let action = included ? "Keep" : remaining.count == caches.count ? "Include" : "Add remaining"
@@ -65,9 +69,9 @@ struct ReviewSheet: View {
                     .help("Only changes the checkboxes for ~/Library/Caches. Caches may contain downloads.")
                 }
             }
-            Text(plan.entries.allSatisfy { $0.items.isEmpty }
-                 ? "No separate files found. Shared files stay in place."
-                 : "Unchecked files stay in place. Even caches can contain personal data.")
+            Text(hasFiles
+                 ? "Uncheck anything you want to keep. Even caches can contain personal data."
+                 : "No separate files found. Shared files stay in place.")
                 .font(.body).foregroundStyle(Theme.secondary)
         }
         .padding(.horizontal, Theme.gutter)
@@ -77,7 +81,7 @@ struct ReviewSheet: View {
     private var footer: some View {
         let count = plan.includedCount
         let summary = count == 0 ? (plan.entries.count == 1 ? "App only" : "Apps only")
-            : (count == 1 ? "Includes 1 extra item" : "Includes \(count) extra items")
+            : (count == 1 ? "Includes 1 related item" : "Includes \(count) related items")
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(plan.totalBytes.fileSize) to the Trash")

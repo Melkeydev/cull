@@ -87,6 +87,28 @@ import Testing
         #expect(model.timelineApps.count == 2)
     }
 
+    @Test func sharedCacheIsIncludedOnceOnlyWhenAllCopiesAreSelected() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let id = "test.example.editor"
+        let first = try fixture.make("Editor", id: id)
+        let second = try fixture.make("Editor Copy", id: id)
+        let cache = fixture.library.appending(path: "Caches/\(id)")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data("shared".utf8).write(to: cache.appending(path: "data"))
+        let model = fixture.model([first, second])
+        model.toggleCopy(first)
+        await model.review()
+        #expect(model.plan?.includedCount == 0)
+
+        model.plan = nil
+        model.toggleCopy(second)
+        await model.review()
+        let plan = try #require(model.plan)
+        #expect(plan.requests.flatMap(\.leftovers).map(\.path) == [cache.path])
+        #expect(plan.totalBytes == first.size + second.size + DiskSize.of(cache))
+    }
+
     @Test func droppedDownloadCanNeverBorrowAnInstalledAppsReview() async throws {
         let fixture = Fixture()
         defer { fixture.cleanUp() }
@@ -167,22 +189,31 @@ import Testing
         #expect(model.reviewCount == 1 && model.trust(for: group)?.signature == .invalid)
     }
 
-    @Test func aReviewBlocksASecondReviewAndNeverSelectsOptionalFiles() async throws {
+    @Test func aReviewIncludesMatchedFilesAndBlocksASecondReview() async throws {
         let fixture = Fixture()
         defer { fixture.cleanUp() }
         let a = try fixture.make("Player", id: "test.example.player")
         let b = try fixture.make("Editor", id: "test.example.editor")
-        let file = fixture.library.appending(path: "Caches/test.example.player")
-        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let cache = fixture.library.appending(path: "Caches/test.example.player")
+        let support = fixture.library.appending(path: "Application Support/Player")
+        for file in [cache, support] {
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+            try Data("test".utf8).write(to: file.appending(path: "data"))
+        }
         let model = fixture.model([a, b])
         model.toggle(a)
         await model.review()
         let plan = try #require(model.plan)
-        #expect(plan.entries.first?.items.count == 1)
-        #expect(plan.requests.first?.leftovers.isEmpty == true)
+        #expect(plan.includedCount == 2)
+        #expect(Set(plan.requests.flatMap(\.leftovers).map(\.path)) == [cache.path, support.path])
+        #expect(plan.totalBytes == a.size + DiskSize.of(cache) + DiskSize.of(support))
         #expect(!model.canInspect && !model.canScan)
         await model.review(only: AppInspection(b, listed: true))
         #expect(model.plan?.id == plan.id)
+        model.plan = nil
+        await model.review(only: AppInspection(a, listed: true))
+        #expect(model.plan?.requests.first?.leftovers == plan.requests.first?.leftovers)
+        #expect(model.plan?.totalBytes == plan.totalBytes)
         model.setKept(true, for: a)
         #expect(model.plan == nil)
         #expect(model.canScan)

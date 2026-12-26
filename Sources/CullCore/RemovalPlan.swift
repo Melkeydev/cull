@@ -24,13 +24,13 @@ struct FileIdentity: Codable, Sendable, Hashable {
     }
 }
 
-/// A new review always starts with the selected app bundles alone. Even caches can hold user data.
+/// Start with the selected apps and their matches. Review can exclude any related path.
 public struct RemovalPlan: Identifiable, Sendable {
     public struct Item: Identifiable, Sendable {
         fileprivate let identity: FileIdentity?
         public let leftover: Leftover
         public let size: Int64
-        public var isIncluded = false
+        public var isIncluded = true
         public var id: URL { leftover.url }
         public var isUserCache: Bool { !leftover.isSystem && leftover.category == "Caches" }
 
@@ -72,9 +72,9 @@ public struct RemovalPlan: Identifiable, Sendable {
         }
     }
 
-    public mutating func keepAllFiles() {
+    public mutating func setAllFilesIncluded(_ include: Bool) {
         for i in entries.indices {
-            for j in entries[i].items.indices { entries[i].items[j].isIncluded = false }
+            for j in entries[i].items.indices { entries[i].items[j].isIncluded = include }
         }
     }
 

@@ -2,7 +2,7 @@
 
 This describes the [source preview](preview.md). The
 [v0.1.4 beta guide](https://github.com/Melkeydev/cull/blob/v0.1.4/docs/how-it-works.md)
-covers the signed download. **The beta preselects related files.** In the preview they start unchecked.
+covers the signed download. Both include matched caches and related files by default.
 
 ## Which apps it finds
 
@@ -69,19 +69,20 @@ without updating signing history.
 Only apps directly inside `/Applications` or `~/Applications`, or one folder below them,
 are eligible. Cull excludes running apps, kept apps, nested bundles and both Cull builds.
 **Unused** estimates the size of eligible copies. **All apps** and search show all listed
-copies, including ones outside the removal folders. These totals exclude optional files.
+copies, including ones outside the removal folders. The list shows app sizes. Review adds the
+sizes of the included files.
 
-Review starts with the chosen apps alone. Check a path to include it or choose
-**Include user caches** to check just the matches under `~/Library/Caches`. Even caches can
-hold personal downloads. **App only** or **Apps only** clears all additional choices. Use
-the magnifying glass to reveal a path in Finder. The total reflects the current checkboxes.
-Nothing moves until you click **Move to Trash**.
+Select an app once. Review automatically includes the caches, preferences and other files
+Cull matched to it. Even caches can hold personal downloads. Use the magnifying glass to
+reveal a path in Finder. Uncheck a path to keep it, or choose **App only** or **Apps only**
+to keep all the related files. **Include all files** restores the default selection.
+The total updates with each change. Nothing moves until you click **Move to Trash**.
 
 [LeftoverFinder](../Sources/CullCore/LeftoverFinder.swift) checks direct children of specific
 user and system Library folders. Matches use an app’s identifier, an extension of that
 identifier at a dot, or an exact name in selected folders. Group Containers have separate
 identifier rules. Cull skips ambiguous matches it recognizes, symlinks and protected paths.
-File names can’t prove ownership. Check the paths before including anything.
+File names can’t prove ownership. Check the paths before confirming.
 
 Cull rechecks the inventory, running state, selected paths and file identities before
 removal. A detected change stops the review. Newly discovered files are never added to your
@@ -164,7 +165,7 @@ original comparison and its limits.
   uninstaller, follow the [developer’s removal instructions](https://support.apple.com/en-us/102610).
 - Apps managed inside a Library folder, including many Steam games, are absent from the list.
 - A missing or stale Spotlight record, a disconnected drive or restricted file access can
-  hide copies and data. Leave optional files unchecked when unsure.
+  hide copies and data. Uncheck any paths you’re unsure about.
 
 ## Odds and ends
 

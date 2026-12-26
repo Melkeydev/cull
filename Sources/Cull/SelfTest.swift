@@ -130,11 +130,14 @@ enum SelfTest {
         guard let target = model.inspection, target.id == found.id, target.listed else { return false }
         model.inspection = nil
         await model.review(only: target)
-        guard let appOnly = model.plan, appOnly.entries.map(\.app.url) == [found.url] else { return false }
+        guard var appOnly = model.plan, appOnly.entries.map(\.app.url) == [found.url] else { return false }
         let expected = Set(leftovers.map(\.path))
         check("the plan holds its 3 Library files and nothing else",
               Set(appOnly.entries.flatMap { $0.items.map(\.leftover.url.path) }) == expected)
-        check("only the app is selected by default",
+        check("inspection includes all 3 test files by default",
+              Set(appOnly.requests.flatMap(\.leftovers).map(\.path)) == expected)
+        appOnly.setAllFilesIncluded(false)
+        check("App only keeps all 3 test files",
               appOnly.requests.first?.leftovers.isEmpty == true && appOnly.totalBytes == found.size)
         guard passed else { return false }
 
@@ -152,10 +155,10 @@ enum SelfTest {
 
         model.selection = [found.id]
         await model.review()
-        guard var plan = model.plan, plan.entries.map(\.app.url) == [found.url],
+        guard let plan = model.plan, plan.entries.map(\.app.url) == [found.url],
               Set(plan.entries.flatMap { $0.items.map(\.leftover.url.path) }) == expected else { return false }
-        for i in plan.entries[0].items.indices { plan.entries[0].items[i].isIncluded = true }
-        check("explicitly included all 3 test files", Set(plan.requests.flatMap(\.leftovers).map(\.path)) == expected)
+        check("a fresh selection includes all 3 test files by default",
+              Set(plan.requests.flatMap(\.leftovers).map(\.path)) == expected)
         guard passed else { return false }
 
         print("Remove")

@@ -124,7 +124,9 @@
     .file small { display: block; font-size: 12px; font-weight: 410; color: var(--muted); overflow-wrap: anywhere; margin-top: 3px }
     .file input { width: 17px; height: 17px; flex-shrink: 0; margin: 0; accent-color: var(--orange) }
     .file strong { white-space: nowrap; font-weight: 510; margin-left: auto }
+    #choices .note { text-wrap: balance }
     .review-total { font-size: 17px; font-weight: 570; margin-bottom: 19px }
+    #files-toggle { font-size: 13px; color: var(--orange); min-height: 32px }
     .result { display: grid; justify-items: center; align-content: center; gap: 20px; padding: 44px 30px; text-align: center; min-height: 368px }
     .result p { color: var(--muted); max-width: 330px }
     .result h2 { outline: none }
@@ -261,23 +263,26 @@
         </div>
 
         <div class="content" id="choices" hidden>
-          <h2 id="review-title" tabindex="-1">Review 1 app</h2>
-          <p class="note">Unchecked files stay put. Caches can include personal data.</p>
+          <div class="row spread">
+            <h2 id="review-title" tabindex="-1">Review 1 app</h2>
+            <button id="files-toggle">App only</button>
+          </div>
+          <p class="note">Uncheck anything you want to keep. Even caches can contain personal data.</p>
           <div class="files">
             <div class="row file">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
               <span>Studio Reel<small>/Applications/Studio Reel.app</small></span><strong>5.45 GB</strong>
             </div>
             <label class="row file">
-              <input type="checkbox" id="cache" autocomplete="off">
-              <span>Caches<small>~/Library/Caches/com.example.studioreel</small></span><strong>724 MB</strong>
+              <input type="checkbox" id="cache" autocomplete="off" checked>
+              <span>Caches<small>~/Library/Caches/<wbr>com.example.studioreel</small></span><strong>724 MB</strong>
             </label>
             <label class="row file">
-              <input type="checkbox" id="support" autocomplete="off">
-              <span>App data<small>~/Library/Application Support/Studio Reel</small></span><strong>1.92 GB</strong>
+              <input type="checkbox" id="support" autocomplete="off" checked>
+              <span>App data<small>~/Library/Application Support/<wbr>Studio Reel</small></span><strong>1.92 GB</strong>
             </label>
           </div>
-          <p class="review-total" aria-live="polite"><span class="heat" id="total">5.45 GB</span> to the Trash</p>
+          <p class="review-total" aria-live="polite"><span class="heat" id="total">8.09 GB</span> to the Trash</p>
           <div class="row controls">
             <button class="secondary" id="cancel">Cancel</button>
             <button class="primary" id="move">Move sample to Trash</button>
@@ -298,7 +303,7 @@
           <button class="primary" id="undo">Undo</button>
         </div>
       </div>
-      <p class="caption"><strong>Try the sample.</strong> No access to your files.<br>Keep and app-only review are preview features.</p>
+      <p class="caption"><strong>Try the sample.</strong> No access to your files.<br>Keep and the App only shortcut are preview features.</p>
     </section>
   </main>
   <footer class="row spread">
@@ -317,25 +322,29 @@
     if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
   }
 
+  const appOnly = () => !get("cache").checked && !get("support").checked;
+
   function updateTotal() {
     const mb = 5450 + (get("cache").checked ? 724 : 0) + (get("support").checked ? 1920 : 0);
     get("total").textContent = (mb / 1000).toFixed(2) + " GB";
+    get("files-toggle").textContent = appOnly() ? "Include all files" : "App only";
   }
 
-  function clearChoices() {
-    get("cache").checked = get("support").checked = false;
+  function includeFiles(include) {
+    get("cache").checked = get("support").checked = include;
     updateTotal();
   }
 
+  get("files-toggle").onclick = () => includeFiles(appOnly());
   get("reset").onclick = () => {
     get("signature").open = false;
-    clearChoices();
+    includeFiles(true);
     show("inspect");
   };
   get("keep").onclick = () => show("kept");
   get("unkeep").onclick = get("cancel").onclick = get("undo").onclick = () => show("inspect");
   get("review").onclick = () => {
-    clearChoices();
+    includeFiles(true);
     show("choices");
   };
   get("cache").onchange = get("support").onchange = updateTotal;
