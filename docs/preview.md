@@ -1,7 +1,7 @@
-# Try the Cull preview
+# Try Cull with a sample app
 
-Look for **Cull Preview** in the top left. The [signed v0.1.4 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.4)
-is a separate build. Finder drops, Keep and persistent signer warnings are preview features.
+The [signed 0.1.5 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.5) includes
+Finder drops, Keep, per-file review and persistent signer warnings.
 
 **Try it without touching any apps.** Open [try.html](try.html) from a local checkout or
 run `open docs/try.html`. Everything in the interactive example is fictional. The sample
@@ -34,7 +34,7 @@ signature can’t guarantee safety.
 
 ![A fictional browser has a new team ID. Remember new team sets the baseline for this path.](preview/signer.png)
 
-## Run the native app locally
+## Build a separate copy for testing
 
 On macOS 14 or later with Swift 6, run these commands from this checkout.
 
@@ -43,8 +43,9 @@ On macOS 14 or later with Swift 6, run these commands from this checkout.
 open "build/Cull Preview.app"
 ```
 
-The preview is ad hoc signed. It uses separate settings, activity logs, reminders, signing
-history and Undo records. **Move to Trash acts on real files.** For a disposable test, run
+Look for **Cull Preview** in the top left. This build is ad hoc signed and uses separate
+settings, activity logs, reminders, signing history and Undo records.
+**Move to Trash acts on real files.** For a disposable test, run
 `"build/Cull Preview.app/Contents/MacOS/Cull Preview" --selftest`. It creates its own sample
 app and checks both removal choices through the real Trash and Undo.
 

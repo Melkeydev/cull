@@ -15,24 +15,25 @@
   Signed by Melkey, LLC and notarized by Apple
 </p>
 
-![Cull shows 13 sample apps with no recorded use in six months, sorted on a timeline by last activity.](docs/timeline.png)
+![Cull lists the largest unused apps first. A timeline shows when each sample app was last active.](docs/timeline.png)
 
 Cull is a native macOS app uninstaller. It works offline without an account, analytics or a
 subscription. You can start without granting Full Disk Access.
 
-1. **Find unused apps.** Larger icons mean larger apps. Drag the line to change the cutoff.
+1. **Find an app.** Drag the line to change the cutoff, search all apps or drop one from Finder to inspect it.
 2. **Review the files.** Select an app once. Cull includes its matched caches and related files.
    Uncheck anything you want to keep, then choose **Move to Trash**.
 3. **Change your mind.** Click **Undo** to put items back. Keep them in the Trash until you’re
    sure. Once you empty it, Cull can’t restore those items.
 
-[How v0.1.4 finds unused apps and related files](https://github.com/Melkeydev/cull/blob/v0.1.4/docs/how-it-works.md) ·
+[What’s new in 0.1.5](CHANGELOG.md) · [How Cull works](docs/how-it-works.md) ·
 [What we’ve tested](CHECKLIST.md) · [Report a bug](https://github.com/Melkeydev/cull/issues)
 
 ## Security demo
 
-Who signed that app on your Mac? Open **Security** and select a row. Cull checks the signature
-locally and flags a change in the signing team at the same path. A valid signature can’t prove an app is safe.
+Who signed that app on your Mac? Open **Security** and search by app, developer or team ID.
+Cull checks the signature locally. A change in the signing team stays flagged across scans.
+Check with the developer before choosing **Remember new team**. A valid signature can’t prove an app is safe.
 
 [![Cull checks 32 sample apps and compares two signing teams for Fathom Browser.](docs/security.gif)](https://raw.githubusercontent.com/Melkeydev/cull/v0.1.4/docs/Cull-Security.mp4)
 
@@ -44,8 +45,9 @@ locally and flags a change in the signing team at the same path. A valid signatu
 then drag `Cull.app` into Applications. Open it from there. The
 [release notes](https://github.com/Melkeydev/cull/releases/latest) include verification instructions.
 
-Already using Cull? **Cull → About Cull** shows your version. To update, quit Cull and
-replace it with the latest download, rerun the installer or use `brew upgrade cull`.
+Already using Cull? **Cull → About Cull** shows your version. **View Latest Release on GitHub**
+opens the download page. To update, quit Cull and replace it with the latest download,
+rerun the installer or use `brew upgrade cull`.
 
 <details>
 <summary>Terminal installer</summary>
@@ -109,15 +111,16 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 
 - **Screen Time** adds recent usage from this Mac. It starts off and requires Full Disk Access.
 - **Monthly reminders** start off. Enable them for one notification when apps have gone unused for six months.
+- **Keep** skips an app in cleanup suggestions and reminders. Security still checks it.
 - **Security** saves verified signing teams on your Mac. Cull never uploads your app list.
 - **Log** records activity locally, including file paths. Turn it off or clear it from the top bar.
 
 ## Development
 
-[Preview the next version](docs/preview.md) with a fictional app or build it alongside Cull.
-The preview adds Finder drops, Keep, an **App only** shortcut and persistent signer warnings.
+[Try a fictional app or build Cull Preview](docs/preview.md) alongside the signed release.
+The preview uses separate settings, signing history and Undo records.
 
-[How the preview works](docs/how-it-works.md) · [Research](docs/research.md) ·
+[Research](docs/research.md) ·
 [Measuring adoption](docs/adoption.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <details>

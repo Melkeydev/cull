@@ -1,19 +1,20 @@
-**[Download Cull for Mac](https://github.com/Melkeydev/cull/releases/download/v0.1.4/Cull.zip)** · Beta for macOS 14 or newer on Apple silicon and Intel
+**[Download Cull for Mac](https://github.com/Melkeydev/cull/releases/download/v0.1.5/Cull.zip)** · Beta for macOS 14 or newer on Apple silicon and Intel
 
-## New in 0.1.4
+## New in 0.1.5
 
-Open **Security** to see who signed each app, whether its signature is valid and whether macOS
-can confirm notarization offline. Cull flags a change in the signing team at the same location
-since your last verified check.
+Drop an app from Finder onto Cull or press **⌘O**. Check who signed it without opening it.
+For installed apps, see how much space the app, caches and other files take up.
 
-[![Cull flags a signer change and shows both signing teams in a 12-second demo with sample apps](https://raw.githubusercontent.com/Melkeydev/cull/v0.1.4/docs/security.gif)](https://raw.githubusercontent.com/Melkeydev/cull/v0.1.4/docs/Cull-Security.mp4)
+![Cull shows the size and signing team of Studio Reel, a fictional app.](https://raw.githubusercontent.com/Melkeydev/cull/v0.1.5/docs/preview/inspect.png)
 
-These local checks replace the online vulnerability lookup. Your app list stays on your Mac.
-A valid signature can’t guarantee an app is safe.
+- **Search every listed app**, even if you used it yesterday. Inspect a specific copy by path and version.
+- **Keep** an app out of cleanup suggestions and reminders. Security still checks it.
+- **Select an app once.** Review includes its matched caches and related files. Uncheck anything you want to keep, or choose **App only** to keep all related files.
+- **Search Security by developer or team ID.** Signer changes stay flagged across scans. Verify a change with the developer before choosing **Remember new team**.
+- **Undo from either tab.** Cull checks for shared files before removal and verifies each item before restoring it.
 
-- Multiple copies now share one row. You can still inspect or remove each copy separately.
-- Screen Time shows recent usage for matched apps.
-- The review screen makes the total going to the Trash clearer.
+**Upgrading?** For removals made before 0.1.5, use **Show in Trash** to check the items,
+then choose **Put Back** in Finder. Older versions recorded paths alone.
 
 ## Install
 
@@ -29,5 +30,8 @@ SHA-256 checksum and a build attestation for the zip. To verify it with the GitH
 gh attestation verify Cull.zip --repo Melkeydev/cull
 ```
 
-Review your selections before removing anything. Keep items in the Trash until you’re sure you
-won’t need them. [See what we’ve tested](https://github.com/Melkeydev/cull/blob/v0.1.4/CHECKLIST.md).
+Signature checks run on your Mac. A valid signature can’t guarantee an app is safe.
+
+[Changelog](https://github.com/Melkeydev/cull/blob/v0.1.5/CHANGELOG.md) ·
+[How Cull works](https://github.com/Melkeydev/cull/blob/v0.1.5/docs/how-it-works.md) ·
+[What we’ve tested](https://github.com/Melkeydev/cull/blob/v0.1.5/CHECKLIST.md)

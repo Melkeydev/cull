@@ -1,8 +1,7 @@
 # How Cull works
 
-This describes the [source preview](preview.md). The
-[v0.1.4 beta guide](https://github.com/Melkeydev/cull/blob/v0.1.4/docs/how-it-works.md)
-covers the signed download. Both include matched caches and related files by default.
+This guide covers [Cull 0.1.5](https://github.com/Melkeydev/cull/releases/tag/v0.1.5).
+[Try a sample app](preview.md) or [read the changelog](../CHANGELOG.md).
 
 ## Which apps it finds
 
