@@ -9,9 +9,9 @@
 class Cull < Formula
   desc "Find the Mac apps you stopped using and remove them with their leftovers"
   homepage "https://github.com/Melkeydev/cull"
-  url "https://github.com/Melkeydev/cull/releases/download/v0.1.5/Cull.zip"
-  version "0.1.5"
-  sha256 "fa6ffbb19ff75710c015becf6da9efb05b26135c63979e3e0fa024c3c0d17688"
+  url "https://github.com/Melkeydev/cull/releases/download/v0.1.6/Cull.zip"
+  version "0.1.6"
+  sha256 "d7ab8cc50d4b1115cfa2633553f84d23c2c0086a0920539320345fe631e3d8bf"
   license "MIT"
   head "https://github.com/Melkeydev/cull.git", branch: "main"
 
