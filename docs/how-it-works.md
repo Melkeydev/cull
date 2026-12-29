@@ -1,6 +1,6 @@
 # How Cull works
 
-This guide covers Cull 0.1.7 and the signing alerts preview.
+This guide covers Cull 0.1.7.
 [Try a sample app](preview.md) or [read the changelog](../CHANGELOG.md).
 
 ## Which apps it finds
@@ -129,7 +129,7 @@ signing details. Cull rechecks that copy before saving. A new path starts its ow
 Teams already overwritten in older versions can’t be recovered. **Stop**, individual
 inspections and `Cull --security` leave the history unchanged.
 
-## Daily signing alerts in the preview
+## Daily signing alerts
 
 Choose **Security → Alerts off** and turn on **Daily signing alerts** to allow notifications.
 At 11 a.m. local time, macOS starts a single check of local apps in `/Applications` and

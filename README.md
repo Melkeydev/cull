@@ -39,8 +39,9 @@ Check with the developer before choosing **Remember new team**. A valid signatur
 
 [Get the video (1080p MP4)](https://github.com/Melkeydev/cull/releases/download/v0.1.4/Cull-Security.mp4)
 
-**In the [source preview](docs/preview.md)**, choose **Security → Alerts off** for a daily
-notification if a signing team changes or a signed app becomes unsigned. It starts off.
+**[Daily signing alerts](docs/how-it-works.md#daily-signing-alerts)** are off by default.
+Choose **Security → Alerts off** to get a local notification if an app changes signing
+teams or becomes unsigned.
 
 ## Codex and Claude Code
 

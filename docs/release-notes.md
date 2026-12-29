@@ -2,9 +2,10 @@
 
 ## New in 0.1.7
 
-- **Use Cull while it measures.** Search your apps, inspect a copy or start Review as soon as the list appears. Missing sizes fill in as Cull measures them.
+- **Start using the list sooner.** Search your apps, inspect a copy or start Review while Cull measures missing sizes in the background.
 - **Faster rescans.** Cull reuses recent size estimates in memory for up to two minutes. Review checks cached sizes and related files again.
-- **Less work during security checks.** Each app still gets a fresh offline signature check. Security skips unnecessary size calculations.
+- **Optional signing alerts.** Choose **Security → Alerts off** to turn on [daily checks](https://github.com/Melkeydev/cull/blob/v0.1.7/docs/how-it-works.md#daily-signing-alerts). Get a local notification if a verified signing team changes or a previously signed app becomes unsigned. Click it to review the changes.
+- **Less disk activity in Security.** Cull pauses background sizing and verifies each copy offline.
 - **One query for unused apps and their signatures.** Add `--with-security` to `--list --json` or ask Codex or Claude Code which large unused apps changed signing teams.
 
 [Watch the 15-second agent demo](https://github.com/Melkeydev/cull/releases/download/v0.1.6/Cull-Agents.mp4) ·

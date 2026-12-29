@@ -37,12 +37,14 @@ signature can’t guarantee safety.
 
 ## Try signing alerts
 
-In the source preview, choose **Security → Alerts off**. Enable **Daily signing alerts**
+In Cull 0.1.7 or later, choose **Security → Alerts off**. Enable **Daily signing alerts**
 to get a local notification if a verified signing team changes or a signed app becomes
 unsigned. Check the current results by clicking the notification. Turn the option off
-again under **Security → Daily alerts** before removing the preview.
+again under **Security → Daily alerts** before uninstalling Cull.
 
-[Schedule, privacy and limits](how-it-works.md#daily-signing-alerts-in-the-preview)
+<img src="preview/signing-alerts.png" width="330" alt="The Daily signing alerts switch starts off. Checks run at 11 a.m.">
+
+[Schedule, privacy and limits](how-it-works.md#daily-signing-alerts)
 
 ## Build a separate copy for testing
 

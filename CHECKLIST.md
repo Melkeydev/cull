@@ -1,7 +1,19 @@
 # Before Cull is open source
 
-Updated 12 December 2026. A box is ticked when the thing has been seen to work, not when the code
-for it exists.
+Updated 29 December 2026. A checked box records a completed test.
+
+## Cull 0.1.7
+
+- [x] **Background sizing.** Search and Review work while sizes are pending. Tests cover
+      cache expiration, changed bundles, cancellation and pausing during Security.
+- [x] **Two removal choices.** The preview removed and restored a disposable app on macOS
+      27.2.1, both by itself and with its preferences, cache and app data.
+- [x] **Agent queries.** Codex and Claude Code discovered the skill in temporary profiles.
+      The bundled helper checked unused apps and their signing teams together on fictional data.
+- [x] **Signing alert logic.** Automated tests simulated scheduling, delivery, retries,
+      duplicate suppression and opening Security after a removal review.
+- [ ] **Live alert delivery.** Check the notification and its click action with a signed
+      install and notifications enabled on a test Mac.
 
 ## Before the repository is public
 

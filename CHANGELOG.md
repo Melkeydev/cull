@@ -1,15 +1,12 @@
 # Cull changelog
 
-## In preview
+## [0.1.7](https://github.com/Melkeydev/cull/releases/tag/v0.1.7) · 29 December 2026
 
-- **Opt in to signing alerts.** Open **Security → Alerts off**. Cull can check your Applications folders daily and notify you when a verified team changes or a previously signed app becomes unsigned. Click the notification to review the results.
-
-## 0.1.7 · Performance
-
-- **Start using the list sooner.** Search, select and inspect apps while Cull measures missing sizes in the background.
-- **Rescan faster.** Cull can reuse recent size estimates. Review remeasures cached sizes and checks file ownership again before anything moves.
-- **Check signatures with less overhead.** Security skips unrelated size calculations. Each copy still gets a fresh offline signature check.
-- **Ask two questions in one scan.** Agents can add `--with-security` to a JSON list query to check who signed each returned copy.
+- **Use the list sooner.** Search, select and inspect apps while Cull measures missing sizes in the background.
+- **Rescan faster.** Cull reuses size estimates for up to two minutes. Review remeasures cached sizes and checks related files again.
+- **Get signing alerts.** Turn on [daily alerts](docs/how-it-works.md#daily-signing-alerts) under **Security → Alerts off**. Cull can notify you if a verified signing team changes or a previously signed app becomes unsigned.
+- **Check signatures with less disk activity.** Security pauses background sizing and verifies each copy offline.
+- **Ask about unused apps and their signers in one scan.** Codex and Claude Code can add `--with-security` to `--list --json`.
 
 ## [0.1.6](https://github.com/Melkeydev/cull/releases/tag/v0.1.6) · 29 December 2026
 
