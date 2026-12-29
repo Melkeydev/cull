@@ -166,7 +166,8 @@ struct Welcome: View {
         switch stop {
         case .intro:
             let idle = model.suggestions.filter { !model.isKept($0) && $0.idleDays() >= IdleFilter.halfYear.days }
-            let held = idle.isEmpty ? "" : "\(idle.reduce(0) { $0 + $1.size }.fileSize) with no recorded use in six months. "
+            let held = idle.isEmpty || !idle.allSatisfy(\.hasSize) ? "" :
+                "\(idle.reduce(0) { $0 + $1.size }.fileSize) with no recorded use in six months. "
             return held + "Drag the line to change the cutoff, or search for any app. Cull includes caches and related files. Uncheck anything you want to keep before moving the rest to the Trash."
         case .undo:
             return "Undo can put an app and the files you chose back where they were. Keep them in the Trash until you’re sure. Once you empty it, Cull can’t restore them."

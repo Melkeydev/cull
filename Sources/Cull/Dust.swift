@@ -54,8 +54,7 @@ final class Dust {
     }
 
     private struct Key: Equatable {
-        let ids: [URL]
-        let sizes: [Int64]
+        let apps: [AppInfo]
         let days: [Int]
         let plot: CGRect
     }
@@ -76,21 +75,25 @@ final class Dust {
 
     /// Puts each app where it was last used, its icon sized by the space it takes.
     func place(_ apps: [AppInfo], in plot: CGRect) -> [Placed] {
-        let new = Key(ids: apps.map(\.id), sizes: apps.map(\.size), days: apps.map { $0.idleDays() }, plot: plot)
+        let new = Key(apps: apps, days: apps.map { $0.idleDays() }, plot: plot)
         guard new != key else { return placed }
         key = new
-        let largest = Double(max(1, apps.map(\.size).max() ?? 1))
+        let largest = Double(max(1, apps.lazy.filter(\.hasSize).map(\.size).max() ?? 1))
         let tallest = min(112, plot.height * 0.3, plot.width * 0.17)
-        let sides = apps.map { max(24, (Double($0.size) / largest).squareRoot() * tallest) }
-        let wanted = zip(apps, sides).map { app, side in
-            (x: plot.minX + TimeScale.position(days: app.idleDays()) * plot.width, radius: side / 2)
+        let sides = apps.map { $0.hasSize ? max(24, (Double($0.size) / largest).squareRoot() * tallest) : 24 }
+        let wanted = zip(new.days, sides).map { days, side in
+            (x: plot.minX + TimeScale.position(days: days) * plot.width, radius: side / 2)
         }
         let centers = Swarm.place(wanted, in: plot, gap: 7)
         placed = zip(apps, zip(centers, sides)).map { app, spot in
             Placed(app: app, rect: CGRect(
                 x: spot.0.x - spot.1 / 2, y: spot.0.y - spot.1 / 2, width: spot.1, height: spot.1))
         }
-        shown = shown.filter { new.ids.contains($0.key) }
+        if !shown.isEmpty || !sprites.isEmpty {
+            let ids = Set(apps.map(\.id))
+            shown = shown.filter { ids.contains($0.key) }
+            sprites = sprites.filter { ids.contains($0.key) }
+        }
         return placed
     }
 
@@ -106,9 +109,15 @@ final class Dust {
         for item in placed {
             let goal = target(item.app)
             let now = shown[item.id] ?? 0
+            if goal == 0 && now == 0 { continue }
             // Breaking up is slow enough to watch; coming back together is quick.
             let next = abs(goal - now) < 0.004 ? goal : now + (goal - now) * (goal > now ? 0.07 : 0.16)
-            shown[item.id] = next
+            if next == 0 {
+                shown.removeValue(forKey: item.id)
+                sprites.removeValue(forKey: item.id)
+            } else {
+                shown[item.id] = next
+            }
             if next != goal { isMoving = true }
         }
         return isMoving
@@ -121,12 +130,14 @@ final class Dust {
 
     func pieces(emphasis: (AppInfo) -> Double) -> [Piece] {
         placed.map { item in
-            let sprite = sprite(for: item)
             let amount = shown[item.id] ?? 0
             let opacity = emphasis(item.app)
+            // Sampling every pixel for the dust effect is only needed on hover.
             guard amount > 0.004 else {
-                return Piece(image: sprite.image, rect: item.rect, intact: nil, opacity: opacity)
+                let image = Icons.image(for: item.app.url, points: item.rect.width)
+                return Piece(image: image, rect: item.rect, intact: nil, opacity: opacity)
             }
+            let sprite = sprite(for: item)
             let side = item.rect.width
             let cell = side / CGFloat(sprite.side)
             // Cells whose turn comes before the front have let go.
@@ -164,7 +175,7 @@ final class Dust {
 
     /// The app whose icon is under a point, the smallest if several are.
     func app(at point: CGPoint) -> AppInfo? {
-        placed.filter { $0.rect.insetBy(dx: -3, dy: -3).contains(point) }
+        placed.lazy.filter { $0.rect.insetBy(dx: -3, dy: -3).contains(point) }
             .min { $0.rect.width < $1.rect.width }?.app
     }
 

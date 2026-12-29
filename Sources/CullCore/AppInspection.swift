@@ -128,7 +128,7 @@ public struct AppInspection: Identifiable, Sendable {
             if file.category == "Caches" && !file.isSystem { caches += bytes }
             else { other += bytes }
         }
-        return AppSizes(bundle: app.size, caches: caches, other: other)
+        return AppSizes(bundle: app.measuringIfNeeded().size, caches: caches, other: other)
     }
 }
 

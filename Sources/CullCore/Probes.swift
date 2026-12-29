@@ -36,7 +36,7 @@ enum Activity {
                 "HTTPStorages/\(bundleID)",
             ]
         }
-        return paths.compactMap { newestWrite(at: library.appending(path: $0)) }.max()
+        return paths.lazy.compactMap { newestWrite(at: library.appending(path: $0)) }.max()
     }
 
     /// A directory's own mtime only moves when entries are added or removed, so look one level in.
@@ -44,7 +44,7 @@ enum Activity {
         guard let own = modified(url) else { return nil }
         let children = (try? FileManager.default.contentsOfDirectory(
             at: url, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return children.compactMap(modified).max().map { max($0, own) } ?? own
+        return children.lazy.compactMap(modified).max().map { max($0, own) } ?? own
     }
 
     private static func modified(_ url: URL) -> Date? {
@@ -75,17 +75,35 @@ public enum DiskSize {
     /// Allocated bytes of a file or of everything under a directory. Walks with `fts`, which
     /// reads sizes straight from the file system without building a URL for every file.
     public static func of(_ url: URL) -> Int64 {
+        walk(url, cancellable: false) ?? 0
+    }
+
+    /// Background measurements can be superseded by a fresh scan. Never cache partial walks.
+    static func walk(_ url: URL, cancellable: Bool, stopAtFirstFile: Bool = false) -> Int64? {
+        if cancellable && Task.isCancelled { return nil }
         let path = strdup(url.path)
         defer { free(path) }
         var roots = [path, nil]
-        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return 0 }
+        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return nil }
         defer { fts_close(tree) }
         var total: Int64 = 0
+        var visited = 0
+        var complete = true
         while let entry = fts_read(tree) {
-            if Int32(entry.pointee.fts_info) == FTS_F, let status = entry.pointee.fts_statp {
-                total += Int64(status.pointee.st_blocks) * 512
+            if cancellable {
+                visited &+= 1
+                if visited & 255 == 0 && Task.isCancelled { return nil }
+            }
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_F:
+                if let status = entry.pointee.fts_statp { total += Int64(status.pointee.st_blocks) * 512 }
+                if stopAtFirstFile && total > 0 { return total }
+            case FTS_DNR, FTS_ERR, FTS_NS:
+                complete = false
+            default: break
             }
         }
+        if cancellable && (!complete || errno != 0 || Task.isCancelled) { return nil }
         return total
     }
 

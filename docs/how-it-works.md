@@ -1,6 +1,6 @@
 # How Cull works
 
-This guide covers Cull 0.1.6.
+This guide covers Cull 0.1.7.
 [Try a sample app](preview.md) or [read the changelog](../CHANGELOG.md).
 
 ## Which apps it finds
@@ -163,10 +163,19 @@ page in your browser. Cull sends no app inventory or version information with th
 
 ## Why it is quick
 
-The scan reads Spotlight in process and inspects apps in parallel. When a size is missing,
-Cull walks the file tree with `fts`. Review measures related paths on demand. The interface
-reuses icons at their display size. See the [benchmark](../README.md#benchmark) for the
-original comparison and its limits.
+The list opens with the names and activity records Cull found. Search and Review work
+while missing sizes show **Measuring…**. Cull reads Spotlight first and walks up to four
+bundles at once in the background. These walks pause in Security and resume when you
+return to Unused apps. The headline shows an app count until the sizes for
+that view are available. Unreadable bundles can leave an estimate incomplete.
+
+On a rescan, Cull can reuse a measurement for up to two minutes in the same window.
+It checks the bundle, its metadata and key directories for changes. A deeply nested edit
+can escape those checks. Inspection and Review remeasure pending or cached sizes. Related
+files are always measured on demand. Signature checks never use cached verdicts.
+
+Run `Cull --bench` to compare app discovery, first draw, sizing and a repeat scan.
+The [original benchmark](../README.md#benchmark) explains the older comparison and its limits.
 
 ## Known limits
 

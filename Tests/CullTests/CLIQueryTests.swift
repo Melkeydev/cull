@@ -28,6 +28,8 @@ import Testing
             ["--security", "--unused-days", "30"], ["--security", "X", "--path", "/X.app"],
             ["--list", "--needs-review"], ["--list", "--search", "\n"], ["--list", "--search", "--json"],
             ["--list", "--limit", "0"], ["--security", "--limit", "1", "--limit", "1"],
+            ["--list", "--with-security"], ["--security", "--with-security", "--json"],
+            ["--list", "--with-security", "--with-security", "--json"],
             ["--list", "--unused-days", "-1"], ["--list", "--unused-days", "0"],
             ["--list", "--min-bytes", "2e7"], ["--list", "--min-bytes", "9999999999999999999999"],
             ["--plan"], ["--plan", "One", "--json"], ["--plan", "--path", "X.app"],
@@ -46,12 +48,12 @@ import Testing
         }
     }
 
-    @Test func demoDoesNotGuessCopiesOrFallBackToTheMac() throws {
+    @Test func demoDoesNotGuessCopiesOrFallBackToTheMac() async throws {
         let demo = CLISample.inventory()
-        let unused = try demo.list(CLIRequest(["--list", "--unused-days", "180", "--limit", "1", "--json"]))
+        let unused = try await demo.list(CLIRequest(["--list", "--unused-days", "180", "--limit", "1", "--json"]))
         #expect(unused.matchedCount == 2 && unused.apps.map(\.name) == ["Studio Reel"])
         #expect(unused.apps.first?.usage.daysAgo == 215)
-        let copies = try demo.list(CLIRequest(["--list", "--search", "DRYDOCK", "--paths", "--json"]))
+        let copies = try await demo.list(CLIRequest(["--list", "--search", "DRYDOCK", "--paths", "--json"]))
         let group = try #require(copies.apps.first)
         #expect(copies.matchedCount == 1 && group.sizeBytes == 3_670_000_000)
         #expect(group.usage.daysAgo == 5)
@@ -98,6 +100,37 @@ import Testing
         #expect(broken.signer == nil && broken.comparison == "unverified" && broken.needsReview)
     }
 
+    @Test func combinedQueryChecksOnlyDisplayedCopiesAndReportsFailures() async throws {
+        let fixture = AppFixture()
+        defer { fixture.cleanUp() }
+        let editor = try fixture.make("Editor", id: "test.editor").withSize(0, source: .pending)
+        let archive = try fixture.make("Archive", id: "test.editor").withSize(0, source: .pending)
+        let other = try fixture.make("Player", id: "test.other").withSize(1)
+        let recent = try fixture.make("New", id: "test.new", usage: .opened(.now)).withSize(999_999)
+        let input = CLIInventory(apps: [editor, archive, other, recent], kept: KeptApps(), policy: fixture.policy,
+                                 screenTime: .off, history: SigningHistory())
+        let request = try CLIRequest(["--list", "--unused-days", "180", "--with-security", "--limit", "1", "--json"])
+        let result = await input.list(request) { url, _ in
+            #expect(url == editor.id || url == archive.id)
+            return TrustCheck(url == editor.id ? .unsigned : .unavailable)
+        }
+        let first = try #require(result.apps.first)
+        #expect(result.apps.count == 1 && result.matchedCount == 2)
+        #expect(result.checkedCount == 2 && result.incomplete == true && result.historyAvailable == true)
+        #expect(first.sizeBytes == DiskSize.of(editor.id) + DiskSize.of(archive.id))
+        #expect(Set(first.copies.compactMap(\.security?.signature)) == ["unsigned", "unavailable"])
+        #expect(first.copies.allSatisfy { $0.path == nil })
+        let only = try await input.list(CLIRequest(["--list", "--search", "Archive", "--min-bytes", "1", "--json"])) { _, _ in
+            Issue.record("Plain listings should not run signature checks")
+            return TrustCheck(.unsigned)
+        }
+        #expect(only.apps.first?.sizeBytes == first.sizeBytes)
+        #expect(only.checkedCount == nil && only.incomplete == nil)
+        #expect(only.apps.first?.copies.allSatisfy { $0.security == nil } == true)
+        let plan = try input.plan(AppInspection(editor, listed: true), paths: false)
+        #expect(plan.app.sizeBytes == DiskSize.of(editor.id) && plan.totalBytes == plan.app.sizeBytes)
+    }
+
     @Test func failuresStayVisibleWhenLimitingResultsAndHistoryIsReadOnly() async throws {
         let fixture = AppFixture()
         defer { fixture.cleanUp() }
@@ -128,7 +161,7 @@ import Testing
         #expect(partial.incomplete && !partial.historyAvailable && partial.checkedCount == 1 && partial.apps.isEmpty)
     }
 
-    @MainActor @Test func suggestionsMatchTheWindowAndUseEvidenceConservatively() throws {
+    @MainActor @Test func suggestionsMatchTheWindowAndUseEvidenceConservatively() async throws {
         let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let old = try fixture.make("Old", id: "test.example.old")
@@ -143,14 +176,14 @@ import Testing
         model.setKept(true, for: kept)
         let inventory = CLIInventory(apps: model.apps, kept: model.keptApps, policy: model.policy,
                                      screenTime: .noAccess, history: nil)
-        let list = try inventory.list(CLIRequest(["--list", "--unused-days", "180", "--json"]))
+        let list = try await inventory.list(CLIRequest(["--list", "--unused-days", "180", "--json"]))
         #expect(list.apps.map(\.name) == model.visible.map(\.name))
         #expect(list.apps.map(\.sizeBytes) == [4096, 2048])
         #expect(list.apps.map(\.usage.basis) == ["installationEstimate", "fileActivity"])
         #expect(list.screenTime == "noAccess")
         #expect(UsageReport(missing, now: .now).daysAgo == nil)
         #expect(UsageReport(recent, now: .now).basis == "openRecordOrScreenTime")
-        let result = try inventory.list(CLIRequest(["--list", "--search", "Unknown", "--json"]))
+        let result = try await inventory.list(CLIRequest(["--list", "--search", "Unknown", "--json"]))
         #expect(result.apps.first?.usage.basis == "unknown")
         let blocked = try inventory.plan(inventory.resolve(outside.url.path), paths: true)
         #expect(blocked.app.eligibility == .outsideApplications && blocked.totalBytes == 0)

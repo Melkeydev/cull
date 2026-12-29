@@ -11,6 +11,7 @@ struct AppReport: Encodable {
     let sizeBytes: Int64?
     let usage: UsageReport?
     let eligibility: Eligibility
+    var security: SignatureReport?
 
     enum Eligibility: String, Encodable {
         case eligible, kept, running, outsideApplications, unlisted
@@ -43,6 +44,9 @@ struct ListReport: Encodable {
     let screenTime: String
     let matchedCount: Int
     let apps: [Group]
+    let incomplete: Bool?
+    let historyAvailable: Bool?
+    let checkedCount: Int?
 }
 
 struct SignatureReport: Encodable {

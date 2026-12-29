@@ -26,8 +26,8 @@ struct CLIInventory: Sendable {
         if request.demo { return CLISample.inventory() }
         let usesHistory = (request.operation == .list || request.operation == .inspect)
             && UserDefaults.standard.bool(forKey: Preference.history)
-        let (apps, status) = scanApps(usingHistory: usesHistory)
-        let checksSignatures = request.operation == .inspect || request.operation == .security
+        let (apps, status) = discoverApps(usingHistory: usesHistory)
+        let checksSignatures = request.operation == .inspect || request.operation == .security || request.withSecurity
         return Self(apps: apps, kept: Preference.keptApps, policy: RemovalPolicy(), screenTime: status,
                     history: checksSignatures ? try? SigningHistory.load() : nil)
     }
@@ -65,16 +65,27 @@ struct CLIInventory: Sendable {
                          eligibility: listed ? eligibility(app) : .unlisted)
     }
 
-    func list(_ request: CLIRequest) -> ListReport {
-        let inventory = AppInventory(apps)
+    func list(_ request: CLIRequest,
+              inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect
+    ) async -> ListReport {
+        var inventory = AppInventory(apps)
         var matches = inventory.apps
+        var eligible: Set<URL>?
         if let days = request.unusedDays {
             let allowed = Set(apps.filter { eligibility($0) == .eligible }.map(\.id))
+            eligible = allowed
             matches = inventory.suggestions(eligible: allowed).filter { $0.idleDays(now: now) >= days }
         }
         if let query = request.search {
             let ids = Set(inventory.matching(query).map(\.id))
             matches = matches.filter { ids.contains($0.id) }
+        }
+        // A match on one version returns the whole group. Measure the individual bundles,
+        // then sum only eligible copies for unused suggestions before filtering by size.
+        let candidates = matches.flatMap { inventory.copies[$0.id] ?? [$0] }
+        if candidates.contains(where: { $0.sizeState != .known }) {
+            inventory = AppInventory(candidates.measuringSizes())
+            matches = eligible.map { inventory.suggestions(eligible: $0) } ?? inventory.apps
         }
         if let bytes = request.minBytes { matches = matches.filter { $0.size >= bytes } }
         matches.sort {
@@ -82,13 +93,28 @@ struct CLIInventory: Sendable {
             if $0.name != $1.name { return $0.name < $1.name }
             return $0.url.path < $1.url.path
         }
-        let groups = matches.prefix(request.limit ?? matches.count).map { summary in
+        let page = matches.prefix(request.limit ?? matches.count)
+        let targets = request.withSecurity ? page.flatMap { inventory.copies[$0.id] ?? [$0] } : []
+        let checks = request.withSecurity ? await verify(targets, inspect: inspect) : nil
+        let groups = page.map { summary in
             let copies = inventory.copies[summary.id] ?? [summary]
+            let descriptions = copies.map { copy in
+                var report = describe(copy, for: .list, paths: request.paths)
+                if let checks {
+                    report.security = SignatureReport(checks[copy.id] ?? TrustCheck(.unavailable),
+                                                      historyAvailable: history != nil)
+                }
+                return report
+            }
             return ListReport.Group(name: summary.name, sizeBytes: summary.size,
-                                    usage: UsageReport(summary, now: now),
-                                    copies: copies.map { describe($0, for: .list, paths: request.paths) })
+                                    usage: UsageReport(summary, now: now), copies: descriptions)
         }
-        return ListReport(screenTime: screenTime.rawValue, matchedCount: matches.count, apps: groups)
+        let incomplete = checks.map { results in
+            history == nil || results.count != targets.count || results.values.contains { $0.signature == .unavailable }
+        }
+        return ListReport(screenTime: screenTime.rawValue, matchedCount: matches.count, apps: groups,
+                          incomplete: incomplete, historyAvailable: checks == nil ? nil : history != nil,
+                          checkedCount: checks?.count)
     }
 
     private func hasOtherCopies(_ app: AppInfo) -> Bool {
@@ -116,7 +142,8 @@ struct CLIInventory: Sendable {
 
     func plan(_ target: AppInspection, paths: Bool) throws -> PlanReport {
         guard target.listed else { throw CLIProblem.notListed }
-        let app = describe(target.app, for: .plan, paths: paths)
+        let measured = target.app.measuringIfNeeded()
+        let app = describe(measured, for: .plan, paths: paths)
         let shared = hasOtherCopies(target.app)
         guard app.eligibility == .eligible else {
             return PlanReport(app: app, hasOtherCopies: shared, files: [], totalBytes: 0, needsPassword: false)
@@ -125,7 +152,7 @@ struct CLIInventory: Sendable {
             return PlanReport(app: app, hasOtherCopies: shared, files: sample.files(for: target.app, paths: paths),
                               totalBytes: sample.sizes(for: target.app).total, needsPassword: target.app.needsAdmin)
         }
-        let plan = RemovalPlan.review([target.app], installed: apps, policy: policy)
+        let plan = RemovalPlan.review([measured], installed: apps, policy: policy)
         let items = plan.entries.flatMap(\.items).sorted { $0.id.path < $1.id.path }
         let files = items.map {
             PlanReport.File(category: $0.leftover.category, system: $0.leftover.isSystem,
@@ -139,7 +166,19 @@ struct CLIInventory: Sendable {
     /// just because the caller asked for one page of warnings.
     private actor Results {
         var values: [URL: TrustCheck] = [:]
-        func record(_ url: URL, _ check: TrustCheck) { values[url] = check }
+        func record(_ batch: [URL: TrustCheck]) { values.merge(batch) { _, latest in latest } }
+    }
+
+    private func verify(_ targets: [AppInfo],
+                        inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck
+    ) async -> [URL: TrustCheck] {
+        let results = Results()
+        await TrustScanner.scanBatches(targets, history: history ?? SigningHistory(), inspect: { url, previous in
+            sample?.check(url) ?? inspect(url, previous)
+        }) { batch in
+            await results.record(batch)
+        }
+        return await results.values
     }
 
     func security(_ request: CLIRequest,
@@ -154,13 +193,7 @@ struct CLIInventory: Sendable {
         } else {
             targets = apps.filter { request.names.isEmpty || request.names.contains($0.name.lowercased()) }
         }
-        let results = Results()
-        await TrustScanner.scan(targets, history: history ?? SigningHistory(), inspect: { url, previous in
-            sample?.check(url) ?? inspect(url, previous)
-        }) { url, check in
-            await results.record(url, check)
-        }
-        let checks = await results.values
+        let checks = await verify(targets, inspect: inspect)
         let failed = targets.filter { checks[$0.id]?.signature == .unavailable || checks[$0.id] == nil }.count
         let matches = targets.filter { !request.needsReview || checks[$0.id]?.needsReview != false }.sorted {
             let a = checks[$0.id]?.reviewPriority ?? 1

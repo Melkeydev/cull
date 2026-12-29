@@ -21,6 +21,7 @@ struct CLIRequest: Sendable {
     let demo: Bool
     let openReview: Bool
     let needsReview: Bool
+    let withSecurity: Bool
     let path: String?
     let names: Set<String>
     let unusedDays: Int?
@@ -54,6 +55,7 @@ struct CLIRequest: Sendable {
             case "--demo", "--paths":
                 guard command != .help && command != .version else { throw CLIProblem.invalidOptions }
             case "--needs-review" where command == .security: break
+            case "--with-security" where command == .list: break
             case "--open-review" where command == .plan: break
             case "--unused-days" where command == .list,
                  "--min-bytes" where command == .list,
@@ -73,6 +75,7 @@ struct CLIRequest: Sendable {
         paths = options.contains("--paths")
         demo = options.contains("--demo")
         needsReview = options.contains("--needs-review")
+        withSecurity = options.contains("--with-security")
         if options.contains("--help") {
             guard positional.isEmpty, options.isSubset(of: ["--help", "--json"]) else { throw CLIProblem.invalidOptions }
             operation = .help
@@ -81,6 +84,7 @@ struct CLIRequest: Sendable {
         }
         if demo && (operation == .help || operation == .version) { throw CLIProblem.invalidOptions }
         if !json && (paths || demo) { throw CLIProblem.usage("--paths and --demo require --json.") }
+        if !json && withSecurity { throw CLIProblem.usage("Use --with-security with --list --json.") }
         if openReview && options != ["--open-review", "--path"] {
             throw CLIProblem.usage("Use cull --plan --path /path/to/App.app --open-review by itself.")
         }
@@ -131,6 +135,7 @@ struct CLIRequest: Sendable {
     cull --help                                            Show this guide
 
     Add --json for one read-only JSON response. Paths are omitted unless you add --paths.
+    Add --with-security to --list --json to check every copy in the returned groups.
     Add --demo to a JSON query to use fictional apps. No inventory or signing history is read.
     Filtered lists show the largest apps first. Only unused suggestions exclude kept apps.
     A signing result cannot guarantee safety. The commands never remember a new signer.

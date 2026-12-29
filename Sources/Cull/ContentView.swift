@@ -264,7 +264,8 @@ struct ContentView: View {
             if model.hiddenCount > 0 {
                 Text("\(model.hiddenCount) hidden by filter").font(.small).foregroundStyle(Theme.secondary)
             }
-            Text(selected.reduce(0) { $0 + $1.size }.fileSize)
+            Text(selected.contains(where: \.isSizePending) ? "Measuring…" :
+                    selected.allSatisfy(\.hasSize) ? selected.reduce(0) { $0 + $1.size }.fileSize : "Size unknown")
                 .font(.geistMono(14))
                 .foregroundStyle(Theme.emberSolid)
                 .contentTransition(.numericText())

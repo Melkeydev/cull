@@ -32,7 +32,12 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
     public let bundleName: String?
     public let bundleID: String?
     public let version: String?
-    public fileprivate(set) var size: Int64
+    public private(set) var size: Int64
+    /// A missing Spotlight value isn't a zero-byte app. Cached sizes are only for display.
+    package enum SizeState: Sendable { case known, pending, cached, unavailable }
+    package private(set) var sizeState: SizeState = .known
+    public var isSizePending: Bool { sizeState == .pending }
+    public var hasSize: Bool { sizeState == .known || sizeState == .cached }
     public let usage: Usage
     /// When the bundle arrived on this Mac, as far as the file system can tell.
     public let installed: Date?
@@ -43,6 +48,31 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
     public let recentUse: TimeInterval?
 
     public var id: URL { url }
+
+    package func withSize(_ bytes: Int64, source: SizeState = .known) -> Self {
+        var result = self
+        result.size = bytes
+        result.sizeState = source
+        return result
+    }
+
+    /// A background measurement can finish while Review is being prepared.
+    package func matchesMetadata(of other: Self) -> Bool {
+        withSize(other.size, source: other.sizeState) == other
+    }
+
+    package func measuringIfNeeded() -> Self {
+        sizeState == .known ? self : withSize(DiskSize.of(url))
+    }
+
+    fileprivate func combining(_ copies: [Self]) -> Self {
+        let state: SizeState
+        if copies.contains(where: \.isSizePending) { state = .pending }
+        else if copies.contains(where: { !$0.hasSize }) { state = .unavailable }
+        else if copies.contains(where: { $0.sizeState == .cached }) { state = .cached }
+        else { state = .known }
+        return withSize(copies.reduce(0) { $0 + $1.size }, source: state)
+    }
 
     public init(
         url: URL, name: String, bundleName: String? = nil, bundleID: String?, version: String? = nil,
@@ -76,6 +106,13 @@ public struct AppInfo: Identifiable, Sendable, Hashable {
     }
 }
 
+extension Array where Element == AppInfo {
+    /// For a filtered query, measure only the copies that contribute to the result.
+    package func measuringSizes() -> [AppInfo] {
+        concurrentMap { $0.measuringIfNeeded() }
+    }
+}
+
 /// One icon per app. A summary is for display only. Removal always uses the original paths.
 public struct AppInventory: Sendable {
     public let apps: [AppInfo]
@@ -97,8 +134,7 @@ public struct AppInventory: Sendable {
                 if $0.name.count != $1.name.count { return $0.name.count < $1.name.count }
                 return $0.url.path < $1.url.path
             }
-            var summary = ordered[0]
-            summary.size = ordered.reduce(0) { $0 + $1.size }
+            let summary = ordered[0].combining(ordered)
             copies[summary.id] = ordered
             return summary
         }
@@ -113,9 +149,7 @@ extension AppInventory {
             guard let group = copies[app.id] else { return eligible.contains(app.id) ? app : nil }
             let choices = group.filter { eligible.contains($0.id) }
             guard !choices.isEmpty else { return nil }
-            var result = app
-            result.size = choices.reduce(0) { $0 + $1.size }
-            return result
+            return app.combining(choices)
         }
     }
 

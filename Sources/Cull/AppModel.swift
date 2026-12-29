@@ -49,7 +49,7 @@ enum HistoryStatus: String, Sendable {
 }
 
 /// The CLI can use the same evidence as the window without starting its log or reminders.
-func scanApps(usingHistory: Bool) -> ([AppInfo], HistoryStatus) {
+func discoverApps(usingHistory: Bool) -> ([AppInfo], HistoryStatus) {
     var scanner = AppScanner()
     var status = HistoryStatus.off
     if usingHistory {
@@ -62,7 +62,7 @@ func scanApps(usingHistory: Bool) -> ([AppInfo], HistoryStatus) {
             status = .unreadable
         }
     }
-    return (scanner.scan().filter { !$0.isCull }, status)
+    return (scanner.discover().filter { !$0.isCull }, status)
 }
 
 /// The removal that just happened, kept on screen so it can be undone in one click.
@@ -75,15 +75,31 @@ struct Removal {
 @MainActor @Observable
 final class AppModel {
     /// Keep every path for review and shared-file checks, even when the timeline shows one icon.
-    var apps: [AppInfo] = [] {
-        didSet {
-            inventory = AppInventory(apps)
-            // Discovery reaches beyond the folders eligible for removal. Check again when moving.
-            removable = Set(apps.filter { $0.usage != .running && policy.permitsApp($0.url) }.map(\.id))
-            suggestions = inventory.suggestions(eligible: removable)
-            selection.formIntersection(removable)
-            selection.subtract(apps.filter(isKept).map(\.id))
+    var apps: [AppInfo] {
+        get { installed }
+        set {
+            stopSizing()
+            display(newValue, eligible: Self.eligible(newValue, policy: policy))
         }
+    }
+    private var installed: [AppInfo] = []
+    @ObservationIgnored private var sizeCache = BundleSizes()
+    @ObservationIgnored private(set) var sizeTask: Task<Void, Never>?
+
+    private nonisolated static func eligible(_ apps: [AppInfo], policy: RemovalPolicy) -> Set<URL> {
+        Set(apps.lazy.filter { $0.usage != .running && policy.permitsApp($0.url) }.map(\.id))
+    }
+
+    /// A size update only affects display. It must never change which copies are selected.
+    private func display(_ found: [AppInfo], eligible: Set<URL>? = nil) {
+        if let eligible {
+            removable = eligible
+            selection.formIntersection(eligible)
+            selection.subtract(found.filter(isKept).map(\.id))
+        }
+        installed = found
+        inventory = AppInventory(found)
+        suggestions = inventory.suggestions(eligible: removable)
     }
     private(set) var inventory = AppInventory([])
     private(set) var removable: Set<URL> = []
@@ -97,7 +113,14 @@ final class AppModel {
         if isSearching { return results }
         return filter == .all ? inventory.apps : availableApps
     }
-    var mode = Mode.unused
+    var mode = Mode.unused {
+        didSet {
+            guard oldValue != mode else { return }
+            // Leave the disk to signature checks. Keep any sizes already displayed.
+            if mode == .security { stopSizing() }
+            else { resumeSizing() }
+        }
+    }
     /// False when the screens are being drawn to image files, where nothing can move.
     var animates = true
     private(set) var started = false
@@ -200,10 +223,18 @@ final class AppModel {
 
     var visible: [AppInfo] {
         let shown = results
-        let sorted = switch sort {
-        case .name: shown.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .lastUsed: shown.sorted { $0.idleSince < $1.idleSince }
-        case .size: shown.sorted { $0.size < $1.size }
+        let sorted: [AppInfo]
+        switch sort {
+        case .name: sorted = shown.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .lastUsed: sorted = shown.sorted { $0.idleSince < $1.idleSince }
+        case .size:
+            return shown.sorted {
+                if $0.hasSize != $1.hasSize { return $0.hasSize }
+                if !$0.hasSize || $0.size == $1.size {
+                    return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                }
+                return ascending ? $0.size < $1.size : $0.size > $1.size
+            }
         }
         return ascending ? sorted : sorted.reversed()
     }
@@ -212,7 +243,7 @@ final class AppModel {
     var selected: [AppInfo] { apps.filter { selection.contains($0.id) && removable.contains($0.id) && !isKept($0) } }
     // Select all must never silently select the copies inside a group.
     private var selectable: [AppInfo] {
-        visible.filter { removable.contains($0.id) && !isKept($0) && inventory.copies[$0.id] == nil }
+        results.filter { removable.contains($0.id) && !isKept($0) && inventory.copies[$0.id] == nil }
     }
     var hiddenCount: Int {
         let shown = Set(results.flatMap { (inventory.copies[$0.id] ?? [$0]).map(\.id) })
@@ -233,22 +264,30 @@ final class AppModel {
     /// The headline figure. Unused: what the idle apps take up, as ("13", "GB"). Security: how
     /// many apps need review.
     var heroFigure: (value: String, unit: String) {
+        if isScanning && apps.isEmpty { return ("…", "") }
         guard mode == .unused else { return securityFigure }
-        let parts = results.reduce(0) { $0 + $1.size }.fileSize.split(whereSeparator: \.isWhitespace)
+        let shown = results
+        if shown.contains(where: { !$0.hasSize }) {
+            return ("\(shown.count)", shown.count == 1 ? "app" : "apps")
+        }
+        let parts = shown.reduce(0) { $0 + $1.size }.fileSize.split(whereSeparator: \.isWhitespace)
         return (String(parts.first ?? "0"), String(parts.last ?? ""))
     }
 
     var heroCaption: (lead: String, detail: String) {
         if isScanning && apps.isEmpty { return ("scanning", "your Applications folders") }
         guard mode == .unused else { return securityCaption }
-        let number = results.count
+        let shown = results
+        let number = shown.count
         let count = number == 1 ? "1 app" : "\(number) apps"
+        let lead = shown.contains(where: \.isSizePending) ? "Measuring sizes…" :
+            shown.contains(where: { !$0.hasSize }) ? "Some sizes unavailable" : "across \(count)"
         if isSearching {
-            return number == 0 ? ("no matches", "in all apps") : ("across \(count)", "matching your search in all apps")
+            return number == 0 ? ("no matches", "in all apps") : (lead, "matching your search in all apps")
         }
-        if filter == .all { return ("across \(count)", "installed on this Mac") }
+        if filter == .all { return (lead, "installed on this Mac") }
         if number == 0 { return ("no suggestions", "for the current cutoff") }
-        return ("across \(count)", "no use recorded for \(filter.label) or more")
+        return (lead, "no use recorded for \(filter.label) or more")
     }
 
     /// The list's order in words.
@@ -284,10 +323,12 @@ final class AppModel {
 
     /// What the timeline says about the app under the pointer.
     func note(for app: AppInfo) -> String {
-        var parts = [app.size.fileSize, app.usage == .running ? "in use" : app.lastUsedText().lowercased()]
-        if mode == .unused, isKept(app) { return "Kept · \(app.size.fileSize)" }
+        var parts: [String] = []
+        if mode == .unused || app.hasSize { parts.append(app.sizeText) }
+        parts.append(app.usage == .running ? "in use" : app.lastUsedText().lowercased())
+        if mode == .unused, isKept(app) { return "Kept · \(app.sizeText)" }
         if mode == .unused, let copies = inventory.copies[app.id] {
-            return "\(copies.count) copies · \(app.size.fileSize) total"
+            return "\(copies.count) copies · \(app.sizeText)" + (app.hasSize ? " total" : "")
         }
         if let place = app.place { parts.append("in \(place)") }
         if let check = trust(for: app) { parts.append(check.displayLabel(grouped: inventory.copies[app.id] != nil)) }
@@ -358,8 +399,9 @@ final class AppModel {
         started = true
     }
 
-    func scan() async {
+    func scan(discover: @escaping @Sendable (Bool) -> ([AppInfo], HistoryStatus) = discoverApps) async {
         guard canScan else { return }
+        stopSizing()
         stopSecurityCheck()
         checks = [:]
         checkedAt = nil
@@ -367,23 +409,56 @@ final class AppModel {
         isScanning = true
         let started = ContinuousClock.now
         let wantsHistory = usesHistory
-        let (found, status) = await Task.detached { scanApps(usingHistory: wantsHistory) }.value
-        apps = found
+        let (found, status, eligible, cache) = await Task.detached { [policy, sizeCache] in
+            let (apps, status) = discover(wantsHistory)
+            var cache = sizeCache
+            return (cache.reuse(in: apps), status, Self.eligible(apps, policy: policy), cache)
+        }.value
+        isScanning = false
+        guard !Task.isCancelled else { return }
+        if wantsHistory != usesHistory {
+            await scan(discover: discover)
+            return
+        }
+        display(found, eligible: eligible)
+        sizeCache = cache
+        resumeSizing()
         Icons.keep(Set(apps.map(\.url)))
         receipts = receipts.filter(\.canRestore)
         if let lastRemoval {
             let available = lastRemoval.receipts.filter(receipts.contains)
             self.lastRemoval = available.isEmpty ? nil : Removal(receipts: available)
         }
-        isScanning = false
-        if wantsHistory != usesHistory {
-            await scan()
-            return
-        }
         historyStatus = status
         if mode == .security { startSecurityCheck() }
         let took = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds], width: .abbreviated))
-        log(.scan, "\(apps.count) apps in \(took), Screen Time history \(historyState)")
+        log(.scan, "Found \(apps.count) apps in \(took), Screen Time history \(historyState)")
+    }
+
+    private func resumeSizing() {
+        guard mode == .unused, !isScanning, !isRemoving, sizeTask == nil,
+              installed.contains(where: \.isSizePending) else { return }
+        let found = installed
+        sizeTask = Task(priority: .utility) { [weak self, sizeCache] in
+            var cache = sizeCache
+            let result = await cache.finish(found, progress: { [weak self] partial, current in
+                await self?.showSizes(partial, cache: current)
+            })
+            guard !Task.isCancelled, let self, let result else { return }
+            self.sizeTask = nil
+            self.showSizes(result, cache: cache)
+        }
+    }
+
+    private func showSizes(_ partial: [AppInfo], cache: BundleSizes) {
+        guard !Task.isCancelled else { return }
+        sizeCache = cache
+        display(partial)
+    }
+
+    private func stopSizing() {
+        sizeTask?.cancel()
+        sizeTask = nil
     }
 
     /// Builds the plan for the current selection and opens the review sheet.
@@ -405,7 +480,8 @@ final class AppModel {
             RemovalPlan.review(targets, installed: installed, policy: policy)
         }.value
         // A Keep decision or selection change can arrive while the disk scan is in flight.
-        guard !Task.isCancelled, apps == installed, target != nil || selected == targets,
+        guard !Task.isCancelled, apps.elementsEqual(installed, by: { $0.matchesMetadata(of: $1) }),
+              target != nil || selected.map(\.id) == targets.map(\.id),
               !plan.entries.contains(where: { isKept($0.app) }) else { return }
         if let handoff {
             guard handoff.isPreparing, targets.count == 1, let target, handoff.request.matches(target.app),
@@ -422,13 +498,17 @@ final class AppModel {
         // Discard the entire stale plan. Its shared-file decisions depend on every target.
         guard original.entries.map(\.app) == plan.entries.map(\.app),
               original.entries.map({ $0.items.map(\.id) }) == plan.entries.map({ $0.items.map(\.id) }),
-              plan.entries.allSatisfy({ !isKept($0.app) && apps.contains($0.app) && removable.contains($0.id) }) else {
+              plan.entries.allSatisfy({ entry in
+                  !isKept(entry.app) && removable.contains(entry.id)
+                      && apps.contains { $0.matchesMetadata(of: entry.app) }
+              }) else {
             self.plan = nil
             return
         }
         isRemoving = true
+        stopSizing()
         // A copy, update or new shared file may have appeared while the review was open.
-        let current = await Task.detached { plan.stillMatches(AppScanner().scan()) }.value
+        let current = await Task.detached { plan.stillMatches(AppScanner().discover()) }.value
         guard current else {
             isRemoving = false
             self.plan = nil
@@ -440,7 +520,7 @@ final class AppModel {
             return
         }
         let report = await Remover(policy: policy).remove(plan.requests) {
-            await Task.detached { plan.canMoveFiles(afterRemovingApps: AppScanner().scan()) }.value
+            await Task.detached { plan.canMoveFiles(afterRemovingApps: AppScanner().discover()) }.value
         }
         isRemoving = false
         self.plan = nil
@@ -521,6 +601,7 @@ final class AppModel {
 
     /// Swaps in a made-up Mac with every option as it is on a first launch, for pictures.
     func stage(_ apps: [AppInfo]) {
+        sizeCache = BundleSizes()
         preferences = nil
         keptApps = KeptApps()
         self.apps = apps

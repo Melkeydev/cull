@@ -63,6 +63,14 @@ def test_skill(helper):
                    "--min-bytes", "1000000000", "--limit", "5")
     assert result["matchedCount"] == 1 and result["apps"][0]["name"] == "Studio Reel"
     assert result["apps"][0]["usage"]["daysAgo"] == 215
+    assert "checkedCount" not in result and "security" not in result["apps"][0]["copies"][0]
+    combined = query(helper, "--list", "--unused-days", "180", "--min-bytes", "1000000000",
+                     "--with-security", "--demo")
+    assert combined["checkedCount"] == 1 and combined["historyAvailable"] and not combined["incomplete"]
+    assert combined["apps"][0]["copies"][0]["security"]["comparison"] == "changed"
+    pair = query(helper, "--list", "--search", "Drydock", "--with-security", "--limit", "1", "--demo")
+    assert pair["checkedCount"] == 2 and pair["matchedCount"] == 1
+    assert query(helper, "--inspect", studio, "--with-security", "--demo", code=2) == "usage"
     selected = query(helper, "--security", result["apps"][0]["name"], "--demo")
     assert selected["checkedCount"] == selected["matchedCount"] == 1
     assert selected["apps"][0]["security"]["comparison"] == "changed"

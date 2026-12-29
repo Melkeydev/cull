@@ -125,6 +125,7 @@ enum SelfTest {
             return false
         }
         check("the scan lists the app", true)
+        let bundleBytes = found.measuringIfNeeded().size
         // Exercise the same handoff as dropping an app onto the window.
         await model.inspect([found.url])?.value
         guard let target = model.inspection, target.id == found.id, target.listed else { return false }
@@ -138,7 +139,7 @@ enum SelfTest {
               Set(appOnly.requests.flatMap(\.leftovers).map(\.path)) == expected)
         appOnly.setAllFilesIncluded(false)
         check("App only keeps all 3 test files",
-              appOnly.requests.first?.leftovers.isEmpty == true && appOnly.totalBytes == found.size)
+              appOnly.requests.first?.leftovers.isEmpty == true && appOnly.totalBytes == bundleBytes)
         guard passed else { return false }
 
         print("Move just the app and undo")
@@ -146,7 +147,7 @@ enum SelfTest {
         guard let single = model.receipts.first, single.items.map(\.original) == [found.url] else { return false }
         disposable += single.items.map(\.trashed)
         check("only the app moved", !exists(app) && leftovers.allSatisfy(exists) && model.outcome == nil)
-        check("Undo matches the moved app", model.lastRemoval?.receipts == [single] && model.lastRemoval?.bytes == found.size)
+        check("Undo matches the moved app", model.lastRemoval?.receipts == [single] && model.lastRemoval?.bytes == bundleBytes)
         check("all 3 Library files are unchanged", files.dropFirst().map { try? Data(contentsOf: $0) } == Array(before.dropFirst()))
         await model.restore([single])
         check("the app came back", files.map { try? Data(contentsOf: $0) } == before && model.outcome == nil)

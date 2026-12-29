@@ -37,6 +37,12 @@ import Testing
         #expect(Set(centers.map(\.y)).count == 5)
     }
 
+    @Test func equalCostPositionsPreferLeftThenAbove() {
+        let points = Swarm.place(Array(repeating: (x: 50.0, radius: 10.0), count: 3),
+                                 in: CGRect(x: 0, y: 0, width: 100, height: 60), gap: 5)
+        #expect(points == [CGPoint(x: 50, y: 30), CGPoint(x: 35, y: 10), CGPoint(x: 35, y: 50)])
+    }
+
     @Test func sameInputSameAnswer() {
         #expect(Swarm.place(wanted, in: bounds) == Swarm.place(wanted, in: bounds))
     }

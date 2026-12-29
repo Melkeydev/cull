@@ -28,9 +28,11 @@ enum Icons {
         let key = Key(url: url, pixels: [32, 64, 128, 256].first { $0 >= wanted } ?? 512)
         if let ready = cache[key] { return ready }
         // A path with nothing at it (the tour's example app) gets the system's plain app icon.
-        let icon = supplied[url] ?? (FileManager.default.fileExists(atPath: url.path)
-            ? NSWorkspace.shared.icon(forFile: url.path) : NSWorkspace.shared.icon(for: .applicationBundle))
-        let drawn = draw(icon, pixels: key.pixels)
+        let drawn = autoreleasepool {
+            let icon = supplied[url] ?? (FileManager.default.fileExists(atPath: url.path)
+                ? NSWorkspace.shared.icon(forFile: url.path) : NSWorkspace.shared.icon(for: .applicationBundle))
+            return draw(icon, pixels: key.pixels)
+        }
         cache[key] = drawn
         return drawn
     }

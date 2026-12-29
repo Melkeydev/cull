@@ -27,14 +27,26 @@ public struct AppScanner: Sendable {
     }
 
     public func scan(now: Date = .now) -> [AppInfo] {
+        collect(now: now, deferSizes: false)
+    }
+
+    /// Enough for the first screen, signature checks and ownership checks. Don't walk an
+    /// entire bundle just to confirm its name, version or last use.
+    public func discover(now: Date = .now) -> [AppInfo] {
+        collect(now: now, deferSizes: true)
+    }
+
+    private func collect(now: Date, deferSizes: Bool) -> [AppInfo] {
         let running = RunningProcesses.bundlePaths()
         let found = AppFinder(roots: roots, searchesEverywhere: searchesEverywhere).find()
         // Each app is looked at on its own, so they are looked at side by side.
-        return found.concurrentMap { inspect($0, running: running, now: now) }.compactMap { $0 }
+        return found.concurrentMap { item in
+            autoreleasepool { inspect(item, running: running, now: now, deferSizes: deferSizes) }
+        }.compactMap { $0 }
     }
 
     /// Everything known about one app, or nil when it turns out not to be an app in its own right.
-    func inspect(_ found: AppFinder.Found, running: Set<String>, now: Date) -> AppInfo? {
+    func inspect(_ found: AppFinder.Found, running: Set<String>, now: Date, deferSizes: Bool = false) -> AppInfo? {
         let url = found.url
         let info = Bundle(url: url)?.infoDictionary
         // A program that never shows itself (an updater, a crash reporter) belongs to the app it
@@ -47,15 +59,18 @@ public struct AppScanner: Sendable {
         let opened = [spotlight.lastUsed, recent?.lastUsed].compactMap { $0 }.max()
         // A shared Screen Time record doesn't prove a specific download or build was opened.
         if !found.isInstalled, spotlight.lastUsed == nil, !running.contains(url.path) { return nil }
-        let size = spotlight.size ?? DiskSize.of(url)
         // Some updaters leave an empty .app directory after removing an edition.
-        if bundleID == nil && size == 0 { return nil }
+        let pending = deferSizes && spotlight.size == nil
+        let size = spotlight.size ?? (pending ? 0 : DiskSize.of(url))
+        if bundleID == nil && size == 0 {
+            guard pending, (DiskSize.walk(url, cancellable: false, stopAtFirstFile: true) ?? 0) > 0 else { return nil }
+        }
         let dates = try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
         // A macOS upgrade resets every app's "date added", so the bundle's own modification date
         // (when it was installed or last updated) wins when it is older.
         let installed = [spotlight.dateAdded ?? dates?.addedToDirectoryDate, dates?.contentModificationDate]
             .compactMap { $0 }.min()
-        return AppInfo(
+        let app = AppInfo(
             url: url,
             name: name,
             bundleName: info?["CFBundleName"] as? String,
@@ -74,6 +89,7 @@ public struct AppScanner: Sendable {
             needsAdmin: (try? FileManager.default.attributesOfItem(atPath: url.path)[.ownerAccountID] as? NSNumber)
                 .map { $0.uint32Value != getuid() } ?? false,
             recentUse: recent?.seconds)
+        return pending ? app.withSize(0, source: .pending) : app
     }
 
     /// A yes in an Info.plist, which may be written as a boolean, a number or a word.

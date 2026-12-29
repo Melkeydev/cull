@@ -85,6 +85,7 @@ select an actual path from search or Finder.
 ```sh
 cull="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
 "$cull" --list --unused-days 180 --min-bytes 1000000000 --limit 5 --json --demo
+"$cull" --list --unused-days 180 --min-bytes 1000000000 --with-security --json --demo
 "$cull" --security --needs-review --json --demo
 "$cull" --list --search Drydock --paths --json --demo
 "$cull" --inspect "/Applications/Studio Reel.app" --json --demo
@@ -95,6 +96,10 @@ cull="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Content
   Unused suggestions exclude kept, running and ineligible copies. Size filters apply to
   bundle bytes, largest first. Unknown age alone never qualifies. File writes and installation
   estimates are weaker evidence than a recorded open. Screen Time can be shared across copies.
+- **List with signatures** is available in 0.1.7. Add `--with-security` to `--list --json`
+  for one inventory scan. Cull verifies every copy in the groups returned after filtering
+  and `--limit`. Each copy gets a `security` field. Check `checkedCount`, `incomplete` and
+  `historyAvailable` in the result. For a full security scan, use `--security`.
 - **Security** checks each matching copy, including kept apps. Narrow it with an exact name
   or `--path`. Check `incomplete`, `unavailableCount` and `historyAvailable` before drawing conclusions.
   Signer comparisons distinguish `changed`, `unchanged`, `noHistory`, `historyUnavailable`

@@ -63,7 +63,7 @@ enum CLI {
                 Main.printInventory()
                 return
             }
-            let result = CLIInventory.load(for: request).list(request)
+            let result = await CLIInventory.load(for: request).list(request)
             try report(result) {
                 for group in result.apps {
                     let copies = group.copies.count == 1 ? "1 copy" : "\(group.copies.count) copies"

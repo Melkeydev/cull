@@ -25,8 +25,9 @@ public enum NudgeAgent {
     ) -> (title: String, body: String)? {
         let idle = apps.filter { !kept.contains($0) && $0.usage != .running && $0.idleDays(now: now) >= idleDays }
         guard !idle.isEmpty else { return nil }
-        let size = idle.reduce(0) { $0 + $1.size }.formatted(.byteCount(style: .file))
         let count = idle.count == 1 ? "1 app" : "\(idle.count) apps"
-        return ("\(count) unused for \(idleLabel) or more", "They take up \(size). Open \(CullBuild.current.name) to review them.")
+        let size = idle.allSatisfy(\.hasSize)
+            ? "They take up \(idle.reduce(0) { $0 + $1.size }.formatted(.byteCount(style: .file))). " : ""
+        return ("\(count) unused for \(idleLabel) or more", "\(size)Open \(CullBuild.current.name) to review them.")
     }
 }

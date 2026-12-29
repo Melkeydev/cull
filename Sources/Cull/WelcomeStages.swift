@@ -79,7 +79,7 @@ struct UndoStage: View {
             Text(isGone ? "\(app.name) is in the Trash" : hasComeBack ? "\(app.name) is back" : app.name)
                 .font(.geist(15, .medium))
                 .lineLimit(1)
-            Text(isGone ? "with any files you chose" : "\(app.size.fileSize) · \(app.usage == .never ? "no use record" : "last used " + app.lastUsedText().lowercased())")
+            Text(isGone ? "with any files you chose" : "\(app.sizeText) · \(app.usage == .never ? "no use record" : "last used " + app.lastUsedText().lowercased())")
                 .font(.geistMono(11))
                 .foregroundStyle(Theme.secondary)
                 .padding(.top, 3)

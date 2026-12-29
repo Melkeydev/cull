@@ -64,9 +64,10 @@ public struct RemovalPlan: Identifiable, Sendable {
     public static func review(_ targets: [AppInfo], installed: [AppInfo], policy: RemovalPolicy) -> Self {
         let finder = LeftoverFinder(userLibrary: policy.userLibrary, systemLibrary: policy.systemLibrary)
         let leftovers = finder.find(for: targets, installed: installed)
+        let measured = targets.measuringSizes()
         let found = targets.map { leftovers[$0.url] ?? [] }
         var sizes = DiskSize.of(found.flatMap { $0.map(\.url) })[...]
-        let entries = zip(targets, found).map { app, items in
+        let entries = zip(measured, found).map { app, items in
             defer { sizes = sizes.dropFirst(items.count) }
             return Entry(app: app, items: zip(items, sizes).map { Item(leftover: $0, size: $1) })
         }

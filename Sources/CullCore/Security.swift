@@ -2,6 +2,37 @@ import Darwin
 import Foundation
 import Security
 
+/// Share only the compiled rule. Each check still gets a fresh code object and a
+/// private requirement, including for two installations with the same identifier.
+private struct SigningRule {
+    static let apple = Self("anchor apple")
+    static let generic = Self("anchor apple generic")
+    static let store = Self("certificate leaf[field.1.2.840.113635.100.6.1.9] exists")
+    static let developer = Self("certificate leaf[field.1.2.840.113635.100.6.1.13] exists")
+    static let notarized = Self("notarized")
+    static let development = Self("certificate leaf[field.1.2.840.113635.100.6.1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] exists")
+
+    private let compiled: Data?
+
+    private init(_ expression: String) {
+        var requirement: SecRequirement?
+        var data: CFData?
+        if SecRequirementCreateWithString(expression as CFString, [], &requirement) == errSecSuccess,
+           let requirement, SecRequirementCopyData(requirement, [], &data) == errSecSuccess {
+            compiled = data as Data?
+        } else {
+            compiled = nil
+        }
+    }
+
+    func matches(_ code: SecStaticCode) -> Bool {
+        var requirement: SecRequirement?
+        guard let compiled, SecRequirementCreateWithData(compiled as CFData, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        return SecStaticCodeCheckValidity(code, .noNetworkAccess, requirement) == errSecSuccess
+    }
+}
+
 /// A verified Apple signing team. Certificate renewals can change the name but keep the same team.
 public struct SigningIdentity: Codable, Sendable, Equatable {
     public let team: String
@@ -116,31 +147,24 @@ public struct TrustCheck: Sendable, Equatable {
         }
 
         // Test the certificate chain with macOS requirements. A display name alone proves nothing.
-        func matches(_ expression: String) -> Bool {
-            var requirement: SecRequirement?
-            guard SecRequirementCreateWithString(expression as CFString, [], &requirement) == errSecSuccess,
-                  let requirement else { return false }
-            return SecStaticCodeCheckValidity(code, .noNetworkAccess, requirement) == errSecSuccess
-        }
-
-        if matches("anchor apple") {
+        if SigningRule.apple.matches(code) {
             return Self(.apple, signer: SigningIdentity(team: "Apple", name: "Apple"), previous: previous)
         }
-        guard matches("anchor apple generic"),
+        guard SigningRule.generic.matches(code),
               let team = info[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty else {
             return Self(.unverified, previous: previous)
         }
-        if matches("certificate leaf[field.1.2.840.113635.100.6.1.9] exists") {
+        if SigningRule.store.matches(code) {
             return Self(.appStore, signer: SigningIdentity(team: team, name: "Mac App Store"), previous: previous)
         }
         let certs = info[kSecCodeInfoCertificates as String] as? [SecCertificate]
         let subject = certs?.first.flatMap { SecCertificateCopySubjectSummary($0) as String? }
         let signer = SigningIdentity.developer(team: team, subject: subject)
-        if matches("certificate leaf[field.1.2.840.113635.100.6.1.13] exists") {
+        if SigningRule.developer.matches(code) {
             // Only a positive local result confirms notarization. An absent ticket is inconclusive.
-            return Self(.developerID, signer: signer, previous: previous, notarized: matches("notarized"))
+            return Self(.developerID, signer: signer, previous: previous, notarized: SigningRule.notarized.matches(code))
         }
-        if matches("certificate leaf[field.1.2.840.113635.100.6.1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] exists") {
+        if SigningRule.development.matches(code) {
             return Self(.development, signer: signer, previous: previous)
         }
         return Self(.unverified, previous: previous)
@@ -259,8 +283,26 @@ public enum TrustScanner {
         inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect,
         progress: @Sendable (URL, TrustCheck) async -> Void
     ) async {
+        await scanBatches(apps, history: history, inspect: inspect, batchSize: 1) { batch in
+            for (url, result) in batch { await progress(url, result) }
+        }
+    }
+
+    /// Show the first result promptly. Let the window redraw once for a burst of small apps.
+    package static func scanBatches(
+        _ apps: [AppInfo], history: SigningHistory,
+        inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect,
+        batchSize: Int = 12,
+        progress: @Sendable ([URL: TrustCheck]) async -> Void
+    ) async {
         await withTaskGroup(of: (URL, TrustCheck).self) { group in
-            var pending = apps.sorted { $0.size < $1.size }.makeIterator()
+            var pending = apps.sorted {
+                if $0.hasSize != $1.hasSize { return $0.hasSize }
+                return $0.size < $1.size
+            }.makeIterator()
+            var batch: [URL: TrustCheck] = [:]
+            var nextUpdate = ContinuousClock.now
+            var remaining = apps.count
             func schedule(_ url: URL) {
                 group.addTask(priority: .utility) {
                     (url, autoreleasepool { inspect(url, history[url]) })
@@ -271,7 +313,13 @@ public enum TrustScanner {
             }
             for await (url, result) in group {
                 guard !Task.isCancelled else { break }
-                await progress(url, result)
+                batch[url] = result
+                remaining -= 1
+                if batch.count >= batchSize || remaining <= 1 || .now >= nextUpdate {
+                    await progress(batch)
+                    batch.removeAll(keepingCapacity: true)
+                    nextUpdate = .now + .milliseconds(100)
+                }
                 if let app = pending.next(), !Task.isCancelled { schedule(app.url) }
             }
         }

@@ -12,10 +12,12 @@ enum Bench {
         let startup = Date.now.timeIntervalSince(processStart())
         // Before AppKit starts: after that macOS counts a process with no window as a background
         // app and gives it less of the processor, which the real app, in front, does not suffer.
-        var scans = (0..<15).map { _ in clock.measure { _ = AppScanner().scan() } }
+        let scanner = AppScanner()
+        var scans = (0..<5).map { _ in clock.measure { _ = scanner.scan() } }
         // The first has nothing warmed up for it; after `sudo purge` or a restart it is the cold scan.
         let first = scans[0]
         scans.sort()
+        let discoveries = (0..<5).map { _ in clock.measure { _ = scanner.discover() } }.sorted()
 
         NSApplication.shared.setActivationPolicy(.accessory)
         Task {
@@ -24,11 +26,22 @@ enum Bench {
             model.animates = false
             model.isWelcoming = false
             model.activity = nil
+            var pending = 0
+            let start = clock.now
             let screen = await clock.measure {
                 await model.scan()
+                pending = model.apps.filter(\.isSizePending).count
                 draw(ContentView(model: model), CGSize(width: 1100, height: 720))
             }
             let launch = startup + seconds(screen)
+            await model.sizeTask?.value
+            let complete = clock.now - start
+            let rescan = await clock.measure {
+                await model.scan()
+                await model.sizeTask?.value
+            }
+            let reused = model.apps.filter { $0.sizeState == .cached }.count
+            let unavailable = model.apps.filter { !$0.hasSize }.count
 
             // The review step for the five largest unused apps: find their leftovers, size them.
             model.selection = Set(model.idle.filter { $0.usage != .running }.sorted { $0.size > $1.size }.prefix(5).map(\.id))
@@ -38,9 +51,12 @@ enum Bench {
             let binary = (try? FileManager.default.attributesOfItem(atPath: CommandLine.arguments[0])[.size] as? Int64) ?? 0
             print("""
                 Cull on this Mac, \(model.apps.count) apps
-                  Launch to first screen   \(milliseconds(launch))   scan, layout and first draw
-                  First scan               \(milliseconds(first))   before anything is warmed up
-                  Scan, repeated           \(milliseconds(scans[scans.count / 2]))   median of \(scans.count), fastest \(milliseconds(scans[0]))
+                  Launch to first screen   \(milliseconds(launch))   discovery, layout and first draw, \(pending) pending sizes
+                  Window and sizes         \(milliseconds(complete))   first scan through background completion
+                  Rescan and sizes         \(milliseconds(rescan))   \(reused) sizes reused, \(unavailable) unavailable
+                  Discovery alone          \(milliseconds(discoveries[discoveries.count / 2]))   median of \(discoveries.count)
+                  First complete scan      \(milliseconds(first))   first in this process
+                  Complete scan            \(milliseconds(scans[scans.count / 2]))   median of \(scans.count), no size cache
                   Review 5 largest         \(milliseconds(review))   \(leftovers) leftover items found and sized
                   Program on disk          \(binary.fileSize)
                 """)

@@ -43,7 +43,7 @@ Check with the developer before choosing **Remember new team**. A valid signatur
 
 > Which apps over 1 GB haven’t I used in six months? Check for signing team changes.
 
-In Cull 0.1.6, choose **Cull → Install Cull Skill…** and copy a prompt into a new chat.
+In Cull 0.1.6 or later, choose **Cull → Install Cull Skill…** and copy a prompt into a new chat.
 Your agent can open Review. Only you can confirm **Move to Trash** in Cull.
 Checks run locally. Your agent may send results to its provider.
 
@@ -154,6 +154,9 @@ Scan commands leave apps and signing history unchanged. The self-test creates an
 </details>
 
 ## Benchmark
+
+In 0.1.7 you can use the list while Cull measures missing sizes. Run `Cull --bench`
+to time discovery, the first screen, complete sizes and a repeat scan separately.
 
 <details>
 <summary>Cull 0.1.0, Mole, Pearcleaner, PureMac and AppCleaner on the same Mac</summary>

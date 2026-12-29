@@ -126,6 +126,21 @@ import Testing
         #expect(await results.urls.count == 1)
     }
 
+    @Test func batchesKeepEveryCopyAndRepeatVerificationOnRescan() async {
+        let apps = (1...25).map { AppInfo(url: URL(fileURLWithPath: "/\($0).app"), name: "Same", bundleID: "org.test") }
+        for signature in [TrustCheck.Signature.developerID, .unsigned] {
+            let results = Results()
+            await TrustScanner.scanBatches(apps, history: SigningHistory(), inspect: { _, _ in TrustCheck(signature) }) { batch in
+                #expect((1...12).contains(batch.count))
+                for (url, result) in batch {
+                    #expect(result.signature == signature)
+                    await results.add(url)
+                }
+            }
+            #expect(await results.urls == Set(apps.map(\.id)))
+        }
+    }
+
     private actor Results {
         var urls: Set<URL> = []
         func add(_ url: URL) { urls.insert(url) }

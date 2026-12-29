@@ -20,6 +20,7 @@ enum Snapshot {
             let log = ActivityLog(file: FileManager.default.temporaryDirectory.appending(path: "Cull-\(UUID().uuidString).log"))
             model.activity = log
             if isDemo { model.stage(Demo.apps()) } else { await model.scan() }
+            await model.sizeTask?.value
             for stop in Welcome.Stop.allCases {
                 await draw(Welcome(model: model, stop: stop), CGSize(width: stop == .intro ? 940 : 1100, height: stop == .intro ? 600 : 720),
                            to: folder.appending(path: "tour-\(stop.rawValue)-\(stop.title.lowercased().replacing(" ", with: "-")).png"))
@@ -29,6 +30,12 @@ enum Snapshot {
             await draw(Welcome(model: model, stop: .screenTime, startsPlayed: true), CGSize(width: 1100, height: 720),
                        to: folder.appending(path: "tour-2-screen-time-on.png"))
             if isDemo {
+                let known = model.apps
+                model.apps = known.enumerated().map { index, app in
+                    index.isMultiple(of: 2) ? app.withSize(0, source: .pending) : app
+                }
+                await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "measuring.png"))
+                model.apps = known
                 await draw(ContentView(model: model), CGSize(width: 1100, height: 720), to: folder.appending(path: "first.png"))
                 model.search = "Fathom"
                 await draw(ContentView(model: model), CGSize(width: 940, height: 600), to: folder.appending(path: "search.png"))

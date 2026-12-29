@@ -1,5 +1,12 @@
 # Cull changelog
 
+## 0.1.7 · Performance
+
+- **Start using the list sooner.** Search, select and inspect apps while Cull measures missing sizes in the background.
+- **Rescan faster.** Cull can reuse recent size estimates. Review remeasures cached sizes and checks file ownership again before anything moves.
+- **Check signatures with less overhead.** Security skips unrelated size calculations. Each copy still gets a fresh offline signature check.
+- **Ask two questions in one scan.** Agents can add `--with-security` to a JSON list query to check who signed each returned copy.
+
 ## [0.1.6](https://github.com/Melkeydev/cull/releases/tag/v0.1.6) · 29 December 2026
 
 - **Ask Codex or Claude Code about your Mac.** Choose **Cull → Install Cull Skill…**, install it for either client and copy a starter question into a new chat.

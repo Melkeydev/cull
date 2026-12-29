@@ -13,20 +13,21 @@ struct Timeline: View {
     private struct Wake: Equatable {
         let hovered: URL?
         let selection: Set<URL>
-        let apps: [URL]
+        let apps: [AppInfo]
     }
 
     var body: some View {
         GeometryReader { proxy in
             let plot = CGRect(x: 20, y: 52, width: proxy.size.width - 64, height: proxy.size.height - 96)
-            let placed = dust.place(model.timelineApps, in: plot)
+            let apps = model.timelineApps
+            let placed = dust.place(apps, in: plot)
             let cut = plot.minX + TimeScale.position(days: model.filter.days) * plot.width
             let showCut = model.mode == .unused && !model.isSearching
             ZStack(alignment: .topLeading) {
                 ground(cut: showCut ? cut : nil, plot: plot)
                 DustCanvas(
                     dust: dust, animates: model.animates,
-                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: model.timelineApps.map(\.id)),
+                    wake: Wake(hovered: model.hovered, selection: model.selection, apps: apps),
                     emphasis: model.emphasis, target: model.crumble)
                 ForEach(placed) { marks(for: $0) }
                 axis(plot: plot, height: proxy.size.height)

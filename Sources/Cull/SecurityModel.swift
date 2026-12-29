@@ -61,10 +61,11 @@ extension AppModel {
         log(.security, "Local signing check started for \(targets.count) app bundles")
         securityTask = Task {
             guard !Task.isCancelled else { return }
-            let history = try? SigningHistory.load()
+            let history = await Task.detached { try? SigningHistory.load() }.value
+            guard !Task.isCancelled else { return }
             if history == nil { historyProblem = "Couldn’t read signing history. Signer changes are unavailable." }
-            await TrustScanner.scan(targets, history: history ?? SigningHistory()) { url, result in
-                await self.record(result, for: url)
+            await TrustScanner.scanBatches(targets, history: history ?? SigningHistory()) { batch in
+                await self.record(batch)
             }
             guard !Task.isCancelled else { return }
             checkedAt = .now
@@ -99,9 +100,9 @@ extension AppModel {
         }
     }
 
-    private func record(_ result: TrustCheck, for url: URL) {
+    private func record(_ results: [URL: TrustCheck]) {
         guard !Task.isCancelled else { return }
-        checks[url] = result
+        checks.merge(results) { _, latest in latest }
     }
 
     func stopSecurityCheck() {

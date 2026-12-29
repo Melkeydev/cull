@@ -35,7 +35,7 @@ struct CopiesSheet: View {
                                 Text(copy.url.path).font(.body).lineLimit(1).truncationMode(.middle).help(copy.url.path)
                                 HStack {
                                     if let version = copy.version { Text("v\(version)") }
-                                    Text(copy.size.fileSize)
+                                    Text(copy.sizeText)
                                     if kept { Text("Kept").foregroundStyle(Theme.emberSolid) }
                                     else if running { Text("Running") }
                                     else if !canRemove { Text("Outside Cull’s removal folders") }
@@ -115,6 +115,7 @@ struct CandidateList: View {
     private static let sizeWidth: CGFloat = 72
 
     var body: some View {
+        let visible = model.visible
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 AppSearch(prompt: "Search all apps", query: $model.search)
@@ -170,7 +171,7 @@ struct CandidateList: View {
             Hairline()
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(model.visible) { app in
+                    ForEach(visible) { app in
                         Row(
                             app: app, trust: model.trust(for: app),
                             copyCount: model.inventory.copies[app.id]?.count ?? 1,
@@ -182,7 +183,7 @@ struct CandidateList: View {
                         )
                         .onHover { model.hovered = $0 ? app.id : nil }
                     }
-                    if model.visible.isEmpty && !model.isScanning {
+                    if visible.isEmpty && !model.isScanning {
                         VStack(alignment: .leading, spacing: 14) {
                             if model.isSearching {
                                 Text("No app matches this search.")
@@ -294,8 +295,9 @@ struct CandidateList: View {
                         .font(.geist(13))
                         .lineLimit(1)
                         .frame(width: CandidateList.lastUsedWidth, alignment: .leading)
-                    Text(app.size.fileSize)
-                        .font(.geistMono(12))
+                    Text(app.sizeText)
+                        .font(app.hasSize ? .geistMono(12) : .geist(12))
+                        .lineLimit(1)
                         .frame(width: CandidateList.sizeWidth, alignment: .trailing)
                 }
                 .foregroundStyle(copyCount == 1 && !isRemovable ? Theme.secondary : Theme.text)

@@ -51,7 +51,7 @@ enum Main {
 
     /// Read-only preview for every named copy, including the files checked in Review.
     static func printPlan(for names: Set<String>) {
-        let installed = AppScanner().scan()
+        let installed = AppScanner().discover()
         let matched = installed.filter { !$0.isCull && names.contains($0.name.lowercased()) }
         let kept = Preference.keptApps
         let policy = RemovalPolicy()
@@ -63,7 +63,7 @@ enum Main {
                 print("\(app.url.path)  \(reason)")
                 continue
             }
-            print("\(app.url.path)  \(app.size.fileSize)  App")
+            print("\(app.url.path)  \(app.measuringIfNeeded().size.fileSize)  App")
             for leftover in leftovers[app.url] ?? [] {
                 print("    Included  \(leftover.url.path)  \(DiskSize.of(leftover.url).fileSize)")
             }
@@ -72,7 +72,7 @@ enum Main {
 
     /// The same read-only check as a Finder drop. It also works on an unopened download.
     static func printInspection(of url: URL) throws {
-        let installed = AppScanner().scan().filter { !$0.isCull }
+        let installed = AppScanner().discover().filter { !$0.isCull }
         let target = try AppInspection.resolve([url], in: installed)
         let sizes = target.sizes(in: installed)
         let history = try? SigningHistory.load()
@@ -95,7 +95,7 @@ enum Main {
 
     /// Read-only local verification. Only the window records a new signing history.
     static func printSecurity(for names: Set<String>) async {
-        let apps = AppScanner().scan().filter { names.isEmpty || names.contains($0.name.lowercased()) }
+        let apps = AppScanner().discover().filter { names.isEmpty || names.contains($0.name.lowercased()) }
         let history = (try? SigningHistory.load()) ?? SigningHistory()
         await TrustScanner.scan(apps, history: history) { url, check in
             print("\(url.path)  \(check.label)")
@@ -144,6 +144,11 @@ struct CullApp: App {
 }
 
 extension AppInfo {
+    var sizeText: String {
+        if isSizePending { return "Measuring…" }
+        return hasSize ? size.fileSize : "Unknown"
+    }
+
     var screenTimeText: String? {
         guard let recentUse else { return nil }
         if recentUse < 60 { return "<1 min" }

@@ -12,6 +12,7 @@ Limit queries to the request. Cull checks locally, but tool output may reach the
 ## Examples
 
 - “Which five apps over 1 GB have no recorded use in six months?” Run `scripts/cull --list --unused-days 180 --min-bytes 1000000000 --limit 5`.
+- If the question also asks who signed those apps or whether their teams changed, add `--with-security` to that list command in Cull 0.1.7 or later. Check `incomplete` and read `security` on every returned copy. Only the returned groups are checked.
 - “Has an app changed developers?” Run `scripts/cull --security --needs-review`. For one named app, add its name as a separate argument. For one exact copy, use `scripts/cull --inspect "/Applications/Example.app"`.
 - “What would uninstalling this app move?” Use `scripts/cull --list --search "Example" --paths` if the path is unknown, then `scripts/cull --plan --path "/Applications/Example.app"`. Add `--paths` to the plan when the user wants exact file locations. If multiple copies match, show versions and locations and let the user choose. Never guess a path or combine single-copy totals.
 
