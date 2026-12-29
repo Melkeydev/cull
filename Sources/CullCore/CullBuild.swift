@@ -11,13 +11,16 @@ public enum CullBuild: String, CaseIterable, Sendable {
     public var support: URL { .applicationSupportDirectory.appending(path: name) }
     public var log: URL { .libraryDirectory.appending(path: "Logs/\(name)/activity.log") }
     var reminderLabel: String { rawValue + ".nudge" }
+    var signingAlertsLabel: String { rawValue + ".signing-alerts" }
 
     static func ownsApp(at url: URL, identifier: String?) -> Bool {
         url == Bundle.main.bundleURL || allCases.contains { $0.rawValue.lowercased() == identifier?.lowercased() }
     }
 
     // Both apps are hidden from the inventory, so a namesake must never claim their files.
-    static let protectedNames = Set(allCases.flatMap { [$0.name, $0.rawValue, $0.reminderLabel] }.map { $0.lowercased() })
+    static let protectedNames = Set(allCases.flatMap {
+        [$0.name, $0.rawValue, $0.reminderLabel, $0.signingAlertsLabel]
+    }.map { $0.lowercased() })
 }
 
 extension AppInfo {

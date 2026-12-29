@@ -15,6 +15,12 @@ enum Main {
                 exit(0)
             }
             dispatchMain()
+        case ["--check-signers"]:
+            Task(priority: .background) {
+                await SigningMonitor.run()
+                exit(0)
+            }
+            dispatchMain()
         case ["--selftest"]:
             Task {
                 exit(await SelfTest.run() ? 0 : 1)
@@ -112,7 +118,13 @@ enum Main {
 }
 
 struct CullApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+
+    init() {
+        let initial = AppModel()
+        _model = State(initialValue: initial)
+        SigningNotificationDelegate.shared.connect(initial)
+    }
 
     var body: some Scene {
         Window(CullBuild.current.name, id: "main") {

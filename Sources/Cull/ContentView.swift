@@ -23,7 +23,7 @@ struct ContentView: View {
                     if model.mode == .unused {
                         CandidateList(model: model)
                     } else {
-                        SecurityList(model: model)
+                        SecurityList(model: model).id(model.signingReviewID)
                     }
                 }
                 .frame(width: 430)
@@ -59,6 +59,9 @@ struct ContentView: View {
             return true
         } isTargeted: { draggingApp = $0 && model.canInspect }
         .preferredColorScheme(.dark)
+        .onChange(of: canOpenSigningAlert, initial: true) { _, ready in
+            if ready { Task { await model.openSigningAlert() } }
+        }
         .sheet(isPresented: $model.showingAgentSkills) { AgentSkillSheet(skills: .current) }
         .sheet(item: $model.inspection, onDismiss: {
             if let target = reviewAfterDismiss {
@@ -112,6 +115,11 @@ struct ContentView: View {
         } message: {
             Text(model.outcome ?? "")
         }
+    }
+
+    private var canOpenSigningAlert: Bool {
+        model.canOpenSigningAlert && panel == nil && handoff == nil
+            && reviewAfterDismiss == nil && inspectAfterDismiss == nil
     }
 
     /// Cold and warm launches both use a fresh inventory. Never merge a request with

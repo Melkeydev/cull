@@ -36,6 +36,19 @@ public struct AppScanner: Sendable {
         collect(now: now, deferSizes: true)
     }
 
+    /// The scheduled check is limited to local Applications folders. It needs neither
+    /// Spotlight nor the user's Library, process list, usage records or file sizes.
+    package static func signingTargets(in roots: [URL] = defaultRoots) -> [AppInfo] {
+        AppFinder(roots: roots, searchesEverywhere: false).find().compactMap { found in
+            guard let info = AppInspection.localMetadata(found.url),
+                  found.isTopLevel || !isSet(info["LSBackgroundOnly"]) else { return nil }
+            let app = AppInfo(url: found.url, name: found.url.deletingPathExtension().lastPathComponent,
+                              bundleID: info["CFBundleIdentifier"] as? String,
+                              version: info["CFBundleShortVersionString"] as? String)
+            return app.isCull ? nil : app
+        }
+    }
+
     private func collect(now: Date, deferSizes: Bool) -> [AppInfo] {
         let running = RunningProcesses.bundlePaths()
         let found = AppFinder(roots: roots, searchesEverywhere: searchesEverywhere).find()

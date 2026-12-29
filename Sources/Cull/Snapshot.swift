@@ -134,11 +134,13 @@ enum Snapshot {
             if isDemo {
                 let studio = SigningIdentity(team: "DEMO123456", name: "Example Studio")
                 let old = SigningIdentity(team: "DEMO456789", name: "Sample Software")
+                await draw(OptionPanel(model: model, option: .signingAlerts), CGSize(width: 330, height: 180),
+                           titleBar: false, to: folder.appending(path: "signing-alerts.png"))
                 for (index, app) in model.apps.enumerated() {
                     model.checks[app.id] = switch index {
                     case 0: TrustCheck(.developerID, signer: studio, previous: old, notarized: true)
                     case 1: TrustCheck(.adHoc)
-                    case 2: TrustCheck(.unsigned)
+                    case 2: TrustCheck(.unsigned, previous: studio)
                     default: TrustCheck(.developerID, signer: studio, notarized: index.isMultiple(of: 2))
                     }
                 }

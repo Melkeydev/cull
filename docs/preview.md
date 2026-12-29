@@ -35,6 +35,15 @@ signature can’t guarantee safety.
 
 ![A fictional browser has a new team ID. Remember new team sets the baseline for this path.](preview/signer.png)
 
+## Try signing alerts
+
+In the source preview, choose **Security → Alerts off**. Enable **Daily signing alerts**
+to get a local notification if a verified signing team changes or a signed app becomes
+unsigned. Check the current results by clicking the notification. Turn the option off
+again under **Security → Daily alerts** before removing the preview.
+
+[Schedule, privacy and limits](how-it-works.md#daily-signing-alerts-in-the-preview)
+
 ## Build a separate copy for testing
 
 On macOS 14 or later with Swift 6, run these commands from this checkout.

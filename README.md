@@ -39,6 +39,9 @@ Check with the developer before choosing **Remember new team**. A valid signatur
 
 [Get the video (1080p MP4)](https://github.com/Melkeydev/cull/releases/download/v0.1.4/Cull-Security.mp4)
 
+**In the [source preview](docs/preview.md)**, choose **Security → Alerts off** for a daily
+notification if a signing team changes or a signed app becomes unsigned. It starts off.
+
 ## Codex and Claude Code
 
 > Which apps over 1 GB haven’t I used in six months? Check for signing team changes.
@@ -113,7 +116,7 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 | | |
 |---|---|
 | **Checked on** | The [Install workflow](.github/workflows/install.yml) tested the beta on macOS 15 and 26 on Apple silicon and macOS 15 on Intel. It installs Cull, then removes and restores a throwaway app. macOS 14 remains untested. |
-| **Uninstall** | Turn off Reminder and remove any skill links under **Cull → Install Cull Skill…**. Quit Cull, then drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
+| **Uninstall** | Turn off Reminder and any daily alerts in Security. Remove any skill links under **Cull → Install Cull Skill…**. Quit Cull, then drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
 
 </details>
 

@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Cull moves files to the Trash, can ask Finder to do so with an administrator password, and installs
-a launchd job when the monthly reminder is on. A flaw in any of those matters.
+separate launchd jobs for the optional monthly reminder and daily signing alerts. A flaw in any of those matters.
 
 Please report it privately through "Report a vulnerability" on the repository's Security tab on
 GitHub, not in a public issue. Say what you did, what happened, and which version of Cull and
@@ -29,6 +29,8 @@ macOS you were on.
 
 ## Things worth reporting
 
+- A scheduled signing check that runs without opting in, accepts a changed signing team,
+  posts app names on the lock screen or alters an unrelated schedule.
 - An agent command that moves a file, accepts a new signing team or exposes unrelated
   file paths. The [optional skill](docs/agents.md) can open Review. Only the user can
   approve a move in Cull. The agent provider may receive results from the agent.

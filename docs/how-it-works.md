@@ -1,6 +1,6 @@
 # How Cull works
 
-This guide covers Cull 0.1.7.
+This guide covers Cull 0.1.7 and the signing alerts preview.
 [Try a sample app](preview.md) or [read the changelog](../CHANGELOG.md).
 
 ## Which apps it finds
@@ -128,6 +128,29 @@ rescans. If you confirm the change with the developer, choose **Remember new tea
 signing details. Cull rechecks that copy before saving. A new path starts its own history.
 Teams already overwritten in older versions can’t be recovered. **Stop**, individual
 inspections and `Cull --security` leave the history unchanged.
+
+## Daily signing alerts in the preview
+
+Choose **Security → Alerts off** and turn on **Daily signing alerts** to allow notifications.
+At 11 a.m. local time, macOS starts a single check of local apps in `/Applications` and
+`~/Applications`, including kept copies. If the Mac is asleep, the check can run on wake.
+Cull checks one bundle at a time and exits. It does not watch apps in real time.
+
+Each check uses the same verified team history as Security. A first verified team at a
+path becomes its starting point. A different verified team or a previously signed app
+becoming unsigned can trigger one notification for that day's changes. An unreadable
+signature or a new app with no history won't trigger an alert. The notification shows
+counts only. Click it to check again in Security. Review the highlighted copy and verify
+unexpected changes with the developer.
+
+Cull stores local fingerprints of delivered changes in preferences to avoid repeating
+the same alert. Turning alerts off clears those fingerprints and removes the schedule.
+The signing history and monthly reminder are independent.
+
+This option installs `~/Library/LaunchAgents/dev.melkey.Cull.signing-alerts.plist`.
+Cull Preview uses `dev.melkey.CullPreview.signing-alerts.plist`. The job runs the
+installed app with `--check-signers` and checks the saved opt-in before scanning.
+It never opens the apps it checks, approves a changed team or moves files.
 
 ## Optional agent skill
 

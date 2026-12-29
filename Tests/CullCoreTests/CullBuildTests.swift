@@ -18,6 +18,7 @@ import Testing
         #expect(preview.support == URL.applicationSupportDirectory.appending(path: "Cull Preview"))
         #expect(preview.log == URL.libraryDirectory.appending(path: "Logs/Cull Preview/activity.log"))
         #expect(preview.reminderLabel == "dev.melkey.CullPreview.nudge")
+        #expect(preview.signingAlertsLabel == "dev.melkey.CullPreview.signing-alerts")
     }
 
     @Test func neitherBuildCanRemoveTheOtherEvenWhenRenamed() async throws {
@@ -46,6 +47,7 @@ import Testing
             let files = try [
                 "Application Support/\(build.name)", "Logs/\(build.name)",
                 "Preferences/\(build.rawValue).plist", "LaunchAgents/\(build.reminderLabel).plist",
+                "LaunchAgents/\(build.signingAlertsLabel).plist",
             ].map { try box.touch($0, in: box.userLibrary) }
             let ownFile = try box.touch("Preferences/\(id).plist", in: box.userLibrary)
             let found = box.finder.find(for: [namesake], installed: [namesake])

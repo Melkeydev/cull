@@ -40,7 +40,7 @@ def test_binary(binary):
     assert query(binary, "--help", "--json")["usage"]
     # Invalid requests must exit promptly without opening a window or writing a snapshot.
     for args in [
-        ["--bad-command"], ["--snapshot"], ["--plan", "Drydock"],
+        ["--bad-command"], ["--snapshot"], ["--check-signers"], ["--plan", "Drydock"],
         ["--list", "--limit", "-1"], ["--list", "--unused-days", "1", "--unused-days", "2"],
         ["--plan", "--path", "/Applications/Studio Reel.app", "--open-review", "--demo"],
     ]:
@@ -91,7 +91,7 @@ def test_skill(helper):
     old = query(helper, "--plan", "--path", copies[1]["path"], "--demo")
     assert old["totalBytes"] == 1_370_000_000 and old["hasOtherCopies"] and not old["files"]
     assert query(helper, "--plan", "Drydock", "--demo", code=2) == "usage"
-    for args in [["--bench"], ["--snapshot"], ["--selftest"], ["--security", "--json"],
+    for args in [["--bench"], ["--snapshot"], ["--selftest"], ["--security", "--json"], ["--check-signers"],
                  ["--plan", "--path", studio, "--open-review", "--demo"]]:
         assert not run(helper, *args, code=2)
     tricky = 'A "name" $(touch untrusted) * ; echo hello'

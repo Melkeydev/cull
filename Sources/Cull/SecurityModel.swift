@@ -2,6 +2,19 @@ import CullCore
 import SwiftUI
 
 extension AppModel {
+    var canOpenSigningAlert: Bool {
+        signingReviewRequested && started && canInspect && outcome == nil && inspectionProblem == nil
+    }
+
+    func openSigningAlert(discover: @escaping @Sendable (Bool) -> ([AppInfo], HistoryStatus) = discoverApps) async {
+        guard canOpenSigningAlert else { return }
+        signingReviewRequested = false
+        // A prior search or scroll position could otherwise hide the warning.
+        signingReviewID = UUID()
+        mode = .security
+        await scan(discover: discover)
+    }
+
     /// Search affects the list alone. Keep checking all copies and keep every warning on the timeline.
     func securityResults(matching query: String) -> [AppInfo] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)

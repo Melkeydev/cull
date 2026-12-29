@@ -92,9 +92,11 @@ public struct TrustCheck: Sendable, Equatable {
         return previous.team != signer.team
     }
 
+    public var becameUnsigned: Bool { previous != nil && signature == .unsigned }
+
     /// Show changed signers and broken signatures before less urgent checks, even inside a group.
     public var reviewPriority: Int {
-        if changed || signature == .invalid { return 2 }
+        if changed || becameUnsigned || signature == .invalid { return 2 }
         switch signature {
         case .apple, .appStore, .developerID: return 0
         default: return 1
@@ -105,6 +107,7 @@ public struct TrustCheck: Sendable, Equatable {
 
     public var label: String {
         if changed { return "Signer changed" }
+        if becameUnsigned { return "Now unsigned" }
         switch signature {
         case .apple: return "Apple"
         case .appStore: return "App Store"
@@ -278,6 +281,22 @@ public struct SigningHistory: Codable, Sendable {
 
 /// Bound disk work, report small apps first and stop scheduling work on cancellation.
 public enum TrustScanner {
+    private actor Results {
+        var values: [URL: TrustCheck] = [:]
+        func record(_ batch: [URL: TrustCheck]) { values.merge(batch) { _, latest in latest } }
+    }
+
+    package static func collect(
+        _ apps: [AppInfo], history: SigningHistory, serial: Bool = false,
+        inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect
+    ) async -> [URL: TrustCheck] {
+        let results = Results()
+        await scanBatches(apps, history: history, inspect: inspect, serial: serial) { batch in
+            await results.record(batch)
+        }
+        return await results.values
+    }
+
     public static func scan(
         _ apps: [AppInfo], history: SigningHistory,
         inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect,
@@ -293,6 +312,7 @@ public enum TrustScanner {
         _ apps: [AppInfo], history: SigningHistory,
         inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck = TrustCheck.inspect,
         batchSize: Int = 12,
+        serial: Bool = false,
         progress: @Sendable ([URL: TrustCheck]) async -> Void
     ) async {
         await withTaskGroup(of: (URL, TrustCheck).self) { group in
@@ -304,11 +324,11 @@ public enum TrustScanner {
             var nextUpdate = ContinuousClock.now
             var remaining = apps.count
             func schedule(_ url: URL) {
-                group.addTask(priority: .utility) {
+                group.addTask(priority: serial ? .background : .utility) {
                     (url, autoreleasepool { inspect(url, history[url]) })
                 }
             }
-            for _ in 0..<2 {
+            for _ in 0..<(serial ? 1 : 2) {
                 if let app = pending.next(), !Task.isCancelled { schedule(app.url) }
             }
             for await (url, result) in group {

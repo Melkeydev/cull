@@ -40,8 +40,12 @@ public struct AppInspection: Identifiable, Sendable {
     }
 
     /// Bundle may cache an older Info.plist across an in-place update. Read this copy again.
+    static func localMetadata(_ url: URL) -> [String: Any]? {
+        localPath(url).flatMap(bundleInfo)
+    }
+
     package static func metadataMatches(_ app: AppInfo) -> Bool {
-        guard let path = localPath(app.url), let info = bundleInfo(at: path) else { return false }
+        guard let info = localMetadata(app.url) else { return false }
         return app.bundleID == info["CFBundleIdentifier"] as? String
             && app.version == info["CFBundleShortVersionString"] as? String
     }

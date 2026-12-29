@@ -22,7 +22,7 @@ if [[ $# == 4 && $1 == --plan && $2 == --path && $3 == /* && $4 == --open-review
 else
     for arg in "$@"; do
         case "$arg" in
-            --open-review|--json|--nudge|--bench|--selftest*|--snapshot) usage ;;
+            --open-review|--json|--nudge|--check-signers|--bench|--selftest*|--snapshot) usage ;;
         esac
     done
 fi

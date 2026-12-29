@@ -1,5 +1,9 @@
 # Cull changelog
 
+## In preview
+
+- **Opt in to signing alerts.** Open **Security → Alerts off**. Cull can check your Applications folders daily and notify you when a verified team changes or a previously signed app becomes unsigned. Click the notification to review the results.
+
 ## 0.1.7 · Performance
 
 - **Start using the list sooner.** Search, select and inspect apps while Cull measures missing sizes in the background.

@@ -1,10 +1,10 @@
 import CullCore
 import SwiftUI
 
-/// One of the two things Cull only does when asked to: what it is, a switch, and where it stands.
+/// A switch for an optional feature, with its explanation and status.
 struct OptionPanel: View {
     enum Option {
-        case screenTime, reminder
+        case screenTime, reminder, signingAlerts
     }
 
     let model: AppModel
@@ -35,11 +35,12 @@ struct OptionPanel: View {
                     switch option {
                     case .screenTime: await model.setUsesHistory(newValue)
                     case .reminder: await model.setNudge(newValue)
+                    case .signingAlerts: await model.setSigningAlerts(newValue)
                     }
                     isWorking = false
                 }
             })) {
-                Text(option == .screenTime ? "Use Screen Time" : "Monthly reminder")
+                Text(title)
                     .font(.label)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -58,7 +59,21 @@ struct OptionPanel: View {
         }
     }
 
-    private var isOn: Bool { option == .screenTime ? model.usesHistory : model.nudgeEnabled }
+    private var title: String {
+        switch option {
+        case .screenTime: "Use Screen Time"
+        case .reminder: "Monthly reminder"
+        case .signingAlerts: "Daily signing alerts"
+        }
+    }
+
+    private var isOn: Bool {
+        switch option {
+        case .screenTime: model.usesHistory
+        case .reminder: model.nudgeEnabled
+        case .signingAlerts: model.alertsEnabled
+        }
+    }
 
     private var explanation: String {
         switch option {
@@ -66,6 +81,8 @@ struct OptionPanel: View {
             "Cull uses the last few weeks of activity on this Mac to keep recently used apps out of the unused list. Requires Full Disk Access."
         case .reminder:
             "On the 1st of each month, one notification if apps have gone unused for \(Nudge.idleLabel). Nothing runs in between."
+        case .signingAlerts:
+            "At 11 a.m., check apps in both Applications folders on this Mac. Notify me if a verified signing team changes or a signed app becomes unsigned. The first check remembers verified teams."
         }
     }
 
@@ -74,6 +91,8 @@ struct OptionPanel: View {
         switch option {
         case .reminder:
             if let problem = model.nudgeProblem { note(problem) }
+        case .signingAlerts:
+            if let problem = model.alertsProblem { note(problem) }
         case .screenTime:
             switch model.historyStatus {
             case .off: EmptyView()

@@ -162,23 +162,12 @@ struct CLIInventory: Sendable {
                           needsPassword: plan.needsPassword)
     }
 
-    /// Collect the bounded scanner's callbacks before filtering so failures cannot disappear
-    /// just because the caller asked for one page of warnings.
-    private actor Results {
-        var values: [URL: TrustCheck] = [:]
-        func record(_ batch: [URL: TrustCheck]) { values.merge(batch) { _, latest in latest } }
-    }
-
     private func verify(_ targets: [AppInfo],
                         inspect: @escaping @Sendable (URL, SigningIdentity?) -> TrustCheck
     ) async -> [URL: TrustCheck] {
-        let results = Results()
-        await TrustScanner.scanBatches(targets, history: history ?? SigningHistory(), inspect: { url, previous in
+        await TrustScanner.collect(targets, history: history ?? SigningHistory()) { url, previous in
             sample?.check(url) ?? inspect(url, previous)
-        }) { batch in
-            await results.record(batch)
         }
-        return await results.values
     }
 
     func security(_ request: CLIRequest,

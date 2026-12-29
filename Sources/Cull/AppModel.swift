@@ -35,6 +35,8 @@ enum SortKey {
 enum Preference {
     static let history = "usesHistory"
     static let nudge = "monthlyReminder"
+    static let signingAlerts = "signingAlerts"
+    static let notified = "deliveredSigningChanges"
     static let log = "keepsLog"
     static let kept = "keptApps"
 
@@ -162,7 +164,8 @@ final class AppModel {
         receipts = receiptStore?.load().filter(\.canRestore) ?? []
         keptApps = KeptApps(preferences?.stringArray(forKey: Preference.kept) ?? [])
         usesHistory = preferences?.bool(forKey: Preference.history) ?? false
-        nudgeEnabled = preferences?.bool(forKey: Preference.nudge) == true && Nudge.isInstalled
+        nudgeEnabled = preferences?.bool(forKey: Preference.nudge) == true && NotificationJob.reminder.isInstalled
+        alertsEnabled = preferences?.bool(forKey: Preference.signingAlerts) == true && NotificationJob.signingAlerts.isInstalled
         keepsLog = preferences?.object(forKey: Preference.log) as? Bool ?? true
         activity = preferences == nil ? nil : ActivityLog()
     }
@@ -174,6 +177,8 @@ final class AppModel {
     private(set) var historyStatus = HistoryStatus.off
     private(set) var nudgeEnabled: Bool
     private(set) var nudgeProblem: String?
+    private(set) var alertsEnabled: Bool
+    private(set) var alertsProblem: String?
 
     // Activity log
     private(set) var keepsLog: Bool
@@ -188,6 +193,8 @@ final class AppModel {
     var historyProblem: String?
     var detail: AppInfo?
     var securityTask: Task<Void, Never>?
+    var signingReviewRequested = false
+    var signingReviewID = UUID()
 
     var availableApps: [AppInfo] { inventory.apps.filter { !isKept($0) } }
     var kept: [AppInfo] { inventory.apps.filter(isKept) }
@@ -390,12 +397,13 @@ final class AppModel {
     }
 
     /// Once per launch, before the first scan.
-    func start() async {
+    func start(discover: @escaping @Sendable (Bool) -> ([AppInfo], HistoryStatus) = discoverApps) async {
         started = false
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         log(.opened, "Cull \(version ?? "")")
-        if nudgeEnabled { Nudge.refresh() }
-        await scan()
+        if nudgeEnabled { nudgeProblem = NotificationJob.reminder.refresh() }
+        if alertsEnabled { alertsProblem = NotificationJob.signingAlerts.refresh() }
+        await scan(discover: discover)
         started = true
     }
 
@@ -586,17 +594,25 @@ final class AppModel {
     }
 
     func setNudge(_ isOn: Bool) async {
-        if isOn {
-            nudgeProblem = await Nudge.enable()
-            nudgeEnabled = nudgeProblem == nil
-        } else {
-            Nudge.disable()
-            nudgeProblem = nil
-            nudgeEnabled = false
-        }
+        guard preferences != nil else { return }
+        let job = NotificationJob.reminder
+        nudgeProblem = isOn ? await job.enable() : job.disable()
+        if nudgeProblem == nil { nudgeEnabled = isOn }
         preferences?.set(nudgeEnabled, forKey: Preference.nudge)
-        log(.setting, nudgeProblem.map { "Monthly reminder could not be turned on. \($0)" }
+        log(.setting, nudgeProblem.map { "Monthly reminder. \($0)" }
             ?? "Monthly reminder turned \(nudgeEnabled ? "on" : "off")")
+    }
+
+    func setSigningAlerts(_ isOn: Bool) async {
+        guard let preferences else { return }
+        let job = NotificationJob.signingAlerts
+        alertsProblem = isOn ? await job.enable() : job.disable()
+        if alertsProblem == nil {
+            alertsEnabled = isOn
+            preferences.set(isOn, forKey: Preference.signingAlerts)
+            if !isOn { preferences.removeObject(forKey: Preference.notified) }
+        }
+        log(.setting, alertsProblem ?? "Daily signing alerts turned \(alertsEnabled ? "on" : "off")")
     }
 
     /// Swaps in a made-up Mac with every option as it is on a first launch, for pictures.
@@ -613,6 +629,8 @@ final class AppModel {
         historyStatus = .off
         nudgeEnabled = false
         nudgeProblem = nil
+        alertsEnabled = false
+        alertsProblem = nil
         keepsLog = true
     }
 

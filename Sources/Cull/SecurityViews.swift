@@ -8,7 +8,7 @@ extension TrustCheck {
     }
 
     var tint: Color {
-        if changed || signature == .invalid { return Color(hex: 0xFF7288) }
+        if changed || becameUnsigned || signature == .invalid { return Color(hex: 0xFF7288) }
         if needsReview { return Theme.emberSolid }
         return Color(hex: 0x77D6B3)
     }
@@ -29,6 +29,7 @@ extension TrustCheck {
 
     var explanation: String {
         if changed { return "The signing team changed. Check with the developer to confirm the change was expected." }
+        if becameUnsigned { return "A signed app was here before. This copy has no signature. Check with the developer before opening it." }
         switch signature {
         case .apple: return "Apple signed this app."
         case .appStore: return "Apple signed this App Store copy. The team ID identifies its developer."
@@ -63,6 +64,7 @@ struct TrustLabel: View {
 struct SecurityList: View {
     let model: AppModel
     @State private var search = ""
+    @State private var showingAlerts = false
 
     var body: some View {
         let sorted = model.securityResults(matching: search).sorted { a, b in
@@ -77,10 +79,20 @@ struct SecurityList: View {
         VStack(spacing: 0) {
             HStack {
                 AppSearch(prompt: "Search apps or signers", query: $search)
-                if search.isEmpty {
-                    Label("On this Mac", systemImage: "lock.fill").font(.small).foregroundStyle(Theme.secondary)
-                } else {
+                if !search.isEmpty {
                     Text("\(sorted.count) of \(model.inventory.apps.count) apps").font(.small).foregroundStyle(Theme.secondary)
+                }
+                Button { showingAlerts = true } label: {
+                    Label(model.alertsEnabled ? "Daily alerts" : "Alerts off",
+                          systemImage: model.alertsEnabled ? "bell.fill" : "bell")
+                        .font(.small)
+                        .foregroundStyle(model.alertsEnabled ? Theme.emberSolid : Theme.secondary)
+                }
+                .fixedSize()
+                .buttonStyle(.plain)
+                .help("Get notified when an app’s signing team changes or it becomes unsigned")
+                .popover(isPresented: $showingAlerts, arrowEdge: .bottom) {
+                    OptionPanel(model: model, option: .signingAlerts)
                 }
             }
             .padding(.horizontal, 14)
