@@ -43,6 +43,11 @@ fi
 mkdir -p "$app/Contents/Resources"
 cp -R Support/Fonts "$app/Contents/Resources/Fonts"
 cp Support/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+skill="$app/Contents/Resources/cull"
+mkdir -p "$skill/agents" "$skill/scripts"
+cp skills/cull/SKILL.md "$skill/"
+cp skills/cull/agents/openai.yaml "$skill/agents/"
+cp skills/cull/scripts/cull "$skill/scripts/"
 if [ -n "${CULL_SIGN_IDENTITY:-}" ]; then
     codesign --force --options runtime --timestamp --entitlements Support/Cull.entitlements \
         --sign "$CULL_SIGN_IDENTITY" "$app"

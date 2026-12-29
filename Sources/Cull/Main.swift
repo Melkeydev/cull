@@ -5,54 +5,37 @@ import SwiftUI
 enum Main {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        switch arguments.first {
-        case "--list":
-            printInventory()
-        case "--plan":
-            printPlan(for: Set(arguments.dropFirst().map { $0.lowercased() }))
-        case "--inspect":
-            guard arguments.count == 2 else {
-                print("Usage: Cull --inspect /path/to/App.app")
-                exit(2)
-            }
-            do {
-                try printInspection(of: URL(filePath: arguments[1]))
-            } catch {
-                print(error.localizedDescription)
-                exit(1)
-            }
-        case "--security":
-            let names = Set(arguments.dropFirst().map { $0.lowercased() })
-            Task {
-                await printSecurity(for: names)
-                exit(0)
-            }
-            dispatchMain()
-        case "--nudge":
+        switch arguments {
+        case []:
+            Theme.registerFonts()
+            CullApp.main()
+        case ["--nudge"]:
             Task {
                 await Nudge.run()
                 exit(0)
             }
             dispatchMain()
-        case "--selftest":
+        case ["--selftest"]:
             Task {
                 exit(await SelfTest.run() ? 0 : 1)
             }
             dispatchMain()
-        case "--selftest-finder":
+        case ["--selftest-finder"]:
             Task {
                 exit(await SelfTest.runFinder() ? 0 : 1)
             }
             dispatchMain()
-        case "--bench":
+        case ["--bench"]:
             Theme.registerFonts()
             Bench.run()
-        case "--snapshot":
+        case ["--snapshot"],
+             _ where arguments.first == "--snapshot" && (2...3).contains(arguments.count)
+                 && !arguments[1].hasPrefix("-") && (arguments.count == 2 || arguments.last == "--demo"):
             Theme.registerFonts()
             Snapshot.run(into: URL(filePath: arguments.dropFirst().first ?? "."), isDemo: arguments.contains("--demo"))
         default:
-            Theme.registerFonts()
-            CullApp.main()
+            Task { exit(await CLI.execute(arguments)) }
+            dispatchMain()
         }
     }
 
@@ -141,6 +124,8 @@ struct CullApp: App {
         .defaultSize(width: 1100, height: 720)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("Install Cull Skill…") { model.showingAgentSkills = true }
+                    .disabled(!model.canInspect || model.outcome != nil || model.inspectionProblem != nil)
                 // Hand this page to the browser only when requested. No update checks at launch.
                 Button("View Latest Release on GitHub…") {
                     NSWorkspace.shared.open(URL(string: "https://github.com/Melkeydev/cull/releases/latest")!)

@@ -63,6 +63,8 @@ jobs:
           codesign -dv build/Cull.app 2>&1 | grep "TeamIdentifier=67H83UNKK2"
           xcrun stapler validate build/Cull.app
           spctl --assess --type execute --verbose build/Cull.app
+      - name: Check the CLI and bundled agent skill with sample data
+        run: python3 scripts/test-agents.py
       - name: Remove and restore a throwaway app with the build being shipped
         run: build/Cull.app/Contents/MacOS/Cull --selftest
       - name: The tag must match the version inside the app
@@ -76,6 +78,7 @@ jobs:
           path: |
             build/Cull.zip
             build/Cull.zip.sha256
+            docs/Cull-Agents.mp4
             docs/release-notes.md
 
   publish:
@@ -103,5 +106,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/build/Cull.zip dist/build/Cull.zip.sha256 \
+          assets=(dist/build/Cull.zip dist/build/Cull.zip.sha256)
+          if [[ "$GITHUB_REF_NAME" == v0.1.6 ]]; then
+            assets+=(dist/docs/Cull-Agents.mp4)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --title "Cull ${GITHUB_REF_NAME#v}" --notes-file dist/docs/release-notes.md

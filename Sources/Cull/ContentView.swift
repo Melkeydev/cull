@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var draggingApp = false
     @State private var inspectAfterDismiss: URL?
     @State private var reviewAfterDismiss: AppInspection?
+    @State private var handoff: ReviewHandoff?
 
     private enum Panel {
         case removed, screenTime, reminder, log
@@ -58,6 +59,7 @@ struct ContentView: View {
             return true
         } isTargeted: { draggingApp = $0 && model.canInspect }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $model.showingAgentSkills) { AgentSkillSheet(skills: .current) }
         .sheet(item: $model.inspection, onDismiss: {
             if let target = reviewAfterDismiss {
                 reviewAfterDismiss = nil
@@ -71,7 +73,26 @@ struct ContentView: View {
         })) {
             Button("OK") {}
         } message: { Text(model.inspectionProblem ?? "") }
-        .sheet(item: $model.plan) { ReviewSheet(model: model, plan: $0) }
+        .onOpenURL { url in
+            guard let incoming = ReviewHandoff.receive(url) else { return }
+            guard handoff == nil, panel == nil, !model.started || model.canInspect else {
+                incoming.finish(shown: false)
+                return
+            }
+            handoff = incoming
+        }
+        .task(id: model.started ? handoff?.request.id : nil) {
+            guard model.started, let incoming = handoff else { return }
+            await prepareReview(incoming)
+        }
+        .sheet(item: $model.plan) { plan in
+            ReviewSheet(model: model, plan: plan)
+                .onAppear {
+                    guard let incoming = handoff else { return }
+                    incoming.finish(shown: plan.entries.count == 1 && incoming.request.matches(plan.entries[0].app))
+                    handoff = nil
+                }
+        }
         .sheet(item: $model.inspectingCopies, onDismiss: {
             if let url = inspectAfterDismiss {
                 inspectAfterDismiss = nil
@@ -91,6 +112,21 @@ struct ContentView: View {
         } message: {
             Text(model.outcome ?? "")
         }
+    }
+
+    /// Cold and warm launches both use a fresh inventory. Never merge a request with
+    /// other selections, replace an open sheet or accept a caller's list of files.
+    private func prepareReview(_ incoming: ReviewHandoff) async {
+        if model.canInspect && panel == nil && incoming.isPreparing {
+            await model.scan()
+            if !Task.isCancelled && model.canInspect && panel == nil && incoming.isPreparing,
+               let target = incoming.request.resolve(in: model.apps, policy: model.policy, kept: model.keptApps) {
+                await model.review(only: target, handoff: incoming)
+                if model.plan != nil { return }
+            }
+        }
+        incoming.finish(shown: false)
+        handoff = nil
     }
 
     /// The two views on the left; on the right, each thing Cull does beyond removing apps, by

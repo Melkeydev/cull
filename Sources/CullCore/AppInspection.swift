@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -39,10 +40,28 @@ public struct AppInspection: Identifiable, Sendable {
     }
 
     /// Bundle may cache an older Info.plist across an in-place update. Read this copy again.
-    static func metadataMatches(_ app: AppInfo) -> Bool {
+    package static func metadataMatches(_ app: AppInfo) -> Bool {
         guard let path = localPath(app.url), let info = bundleInfo(at: path) else { return false }
         return app.bundleID == info["CFBundleIdentifier"] as? String
             && app.version == info["CFBundleShortVersionString"] as? String
+    }
+
+    /// Match a fresh scan to one exact copy without putting its path in a URL or accepting
+    /// any filenames from the sender. A move, update or replacement invalidates the request.
+    package static func reviewKey(for app: AppInfo, nonce: UUID) -> String? {
+        struct Copy: Encodable {
+            let nonce: UUID
+            let path: String
+            let file: FileIdentity
+            let bundleID: String?
+            let version: String?
+        }
+        guard let identity = FileIdentity(app.url) else { return nil }
+        let copy = Copy(nonce: nonce, path: app.url.path, file: identity, bundleID: app.bundleID, version: app.version)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let encoded = try? encoder.encode(copy) else { return nil }
+        return SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Check the original spelling before Foundation can collapse a link followed by "..".

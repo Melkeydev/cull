@@ -19,5 +19,9 @@ jobs:
         run: swift test
       - name: Build the app
         run: ./scripts/bundle.sh
+      - name: Check the CLI and bundled agent skill with sample data
+        run: python3 scripts/test-agents.py
+      - name: Check the GitHub traffic report with fictional counts
+        run: python3 -B scripts/adoption/test_snapshot.py
       - name: Remove and restore a throwaway app
         run: build/Cull.app/Contents/MacOS/Cull --selftest

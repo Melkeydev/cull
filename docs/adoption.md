@@ -18,6 +18,11 @@ JSON file to choose a different baseline. Nothing runs inside Cull or on a sched
   GitHub’s top referrers. Other referrer names are discarded. Compare these rolling
   14-day windows at least two weeks apart to avoid overlap. An absent source could have
   fallen below the reporting threshold.
+- For the 0.1.6 beta, `--discovery` also checks the public [agent setup guide](agents.md) on
+  `main` in GitHub’s most visited pages. Only its aggregate views and visitors are saved.
+  If the guide falls outside that list, the count is unknown. Compare two full 14-day windows
+  after release alongside changes in `Cull.zip` downloads. These figures show interest in
+  the guide. Cull collects no skill installation or usage events.
 - GitHub reports 14 days of traffic and can revise counts. The table shows shared dates in
   UTC and skips today and yesterday to allow for delays. Visitors and cloners are distinct
   within each day and can overlap across days. The comparison adds only newly available dates.

@@ -1,6 +1,6 @@
 # How Cull works
 
-This guide covers [Cull 0.1.5](https://github.com/Melkeydev/cull/releases/tag/v0.1.5).
+This guide covers Cull 0.1.6.
 [Try a sample app](preview.md) or [read the changelog](../CHANGELOG.md).
 
 ## Which apps it finds
@@ -128,6 +128,17 @@ rescans. If you confirm the change with the developer, choose **Remember new tea
 signing details. Cull rechecks that copy before saving. A new path starts its own history.
 Teams already overwritten in older versions can’t be recovered. **Stop**, individual
 inspections and `Cull --security` leave the history unchanged.
+
+## Optional agent skill
+
+[Install the Cull skill](agents.md) to let Codex or Claude Code discover Cull in a new chat.
+It links the instructions and helper bundled with Cull into the selected client’s skills
+folder. No account, background process or network service is added to Cull.
+
+The helper requests read-only JSON. Paths require an explicit option. Your agent may send
+the results to its provider. To open Review for a particular copy, the agent can request
+that Cull check the app again and rebuild the list of files. You choose what to move in
+the window. The helper cannot confirm removal, undo it or remember a signing team.
 
 ## Monthly reminder
 

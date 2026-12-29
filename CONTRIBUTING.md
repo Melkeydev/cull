@@ -5,6 +5,8 @@
 ```sh
 ./scripts/bundle.sh                                # builds build/Cull.app
 ./scripts/bundle.sh --preview                      # builds build/Cull Preview.app
+python3 scripts/test-agents.py "build/Cull Preview.app"  # bundled CLI and skill, using fictional apps
+python3 scripts/test-agent-discovery.py "build/Cull Preview.app"  # optional local client checks
 swift test                                         # the core and app workflows
 CULL_UI_TESTS=1 swift test                         # also simulate an AppKit file drop
 build/Cull.app/Contents/MacOS/Cull --selftest      # removal and undo, against a throwaway app
@@ -15,6 +17,13 @@ Run the ad hoc signed preview with `open "build/Cull Preview.app"`. It has separ
 logs, undo receipts, signing history and reminders. Cleanup still moves real apps to the Trash.
 The optional UI test needs a Mac with a window server. It uses an offscreen window, a private
 pasteboard and a throwaway app. No mouse control or Accessibility permission is needed.
+
+The optional discovery check asks installed Codex and Claude Code clients for their local
+skill lists before, during and after linking Cull in temporary home folders. It sends no chat
+prompt. To test selection separately, start a new chat with the skill installed and ask
+“Using only fictional demo data, which Mac apps over 1 GB went unused for six months?
+Did their signing teams change?” Check that the agent uses the demo for every query,
+finds Studio Reel and flags its new team. Leave existing user settings alone during tests.
 
 macOS 14 or newer and the Swift 6 toolchain. There are no dependencies and a change that adds one
 needs a strong reason.

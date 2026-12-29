@@ -4,33 +4,8 @@ import Testing
 @testable import Cull
 
 @MainActor @Suite struct InspectionWorkflowTests {
-    /// A private copy of Applications and Library. This model has no preferences or removal store.
-    private struct Fixture {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
-        var apps: URL { root.appending(path: "Applications") }
-        var library: URL { root.appending(path: "Library") }
-        @MainActor func model(_ apps: [AppInfo]) -> AppModel {
-            let policy = RemovalPolicy(appRoots: [self.apps], userLibrary: library,
-                                       systemLibrary: root.appending(path: "System"), userTrash: root.appending(path: ".Trash"))
-            let model = AppModel(receiptStore: nil, preferences: nil, policy: policy)
-            model.stage(apps)
-            return model
-        }
-
-        func make(_ name: String, id: String, usage: Usage = .opened(.distantPast),
-                  seconds: Double? = nil, folder: URL? = nil) throws -> AppInfo {
-            let url = (folder ?? apps).appending(path: name + ".app", directoryHint: .isDirectory)
-            let contents = url.appending(path: "Contents")
-            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-            try PropertyListEncoder().encode(["CFBundleIdentifier": id]).write(to: contents.appending(path: "Info.plist"))
-            return AppInfo(url: url, name: name, bundleID: id, size: 2048, usage: usage, recentUse: seconds)
-        }
-
-        func cleanUp() { try? FileManager.default.removeItem(at: root) }
-    }
-
     @Test func searchIncludesRecentAndIneligibleAppsWithoutSelectingThem() throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let app = try fixture.make("Old", id: "test.example.old")
         let trial = try fixture.make("Trial", id: "test.example.trial", usage: .opened(.now))
@@ -57,7 +32,7 @@ import Testing
     }
 
     @Test func inspectionReviewsOnlyTheExactCopyAndPreservesOtherSelections() async throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let editor = try fixture.make("Editor", id: "test.example.editor")
         let second = try fixture.make("Second", id: "test.example.editor")
@@ -88,7 +63,7 @@ import Testing
     }
 
     @Test func sharedCacheIsIncludedOnceOnlyWhenAllCopiesAreSelected() async throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let id = "test.example.editor"
         let first = try fixture.make("Editor", id: id)
@@ -110,7 +85,7 @@ import Testing
     }
 
     @Test func droppedDownloadCanNeverBorrowAnInstalledAppsReview() async throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let a = try fixture.make("Trial", id: "test.example.trial")
         let download = try fixture.make("Trial", id: "test.example.trial", folder: fixture.root)
@@ -129,7 +104,7 @@ import Testing
     }
 
     @Test func bothCopiesShowSharedUsageAndTheGroupHasOneSecurityWarning() throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let a = try fixture.make("Editor", id: "test.example.editor", usage: .opened(.now), seconds: 80)
         let b = try fixture.make("Second", id: "test.example.EDITOR", usage: .opened(.now), seconds: 80)
@@ -145,7 +120,7 @@ import Testing
     }
 
     @Test func anInspectedCopyCanProtectTheWholeGroupAndUndoKeep() async throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let first = try fixture.make("Studio", id: "test.example.studio")
         let second = try fixture.make("Studio Trial", id: "test.example.studio")
@@ -170,7 +145,7 @@ import Testing
     }
 
     @Test func securitySearchFindsTheSignerOfAnyCopyAndKeepsWarningsVisible() throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let a = try fixture.make("Studio", id: "test.example.studio")
         let b = try fixture.make("Archive", id: "test.example.studio")
@@ -190,7 +165,7 @@ import Testing
     }
 
     @Test func aReviewIncludesMatchedFilesAndBlocksASecondReview() async throws {
-        let fixture = Fixture()
+        let fixture = AppFixture()
         defer { fixture.cleanUp() }
         let a = try fixture.make("Player", id: "test.example.player")
         let b = try fixture.make("Editor", id: "test.example.editor")

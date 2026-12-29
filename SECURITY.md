@@ -29,6 +29,11 @@ macOS you were on.
 
 ## Things worth reporting
 
+- An agent command that moves a file, accepts a new signing team or exposes unrelated
+  file paths. The [optional skill](docs/agents.md) can open Review. Only the user can
+  approve a move in Cull. The agent provider may receive results from the agent.
+- A skill installation or removal that overwrites someone else’s files or follows a
+  redirected agent configuration folder.
 - Any way to make Cull move, restore or overwrite a path outside the Applications folders and the
   Library folders it cleans, for example through a crafted app bundle, file name or receipt.
 - Any way for another program to have Cull act with more privilege than that program has.

@@ -1,0 +1,67 @@
+#!/bin/bash
+# Keep each argument a single argument, including names that contain spaces or shell syntax.
+set -euo pipefail
+
+usage() {
+    printf '%s\n' 'Choose --list, --inspect, --plan or --security. The helper supplies --json.' >&2
+    exit 2
+}
+
+if [[ "${1:-}" == --demo ]]; then
+    shift
+    set -- "$@" --demo
+fi
+case "${1:-}" in
+    --list|--inspect|--plan|--security) ;;
+    *) usage ;;
+esac
+
+review=false
+if [[ $# == 4 && $1 == --plan && $2 == --path && $3 == /* && $4 == --open-review ]]; then
+    review=true
+else
+    for arg in "$@"; do
+        case "$arg" in
+            --open-review|--json|--nudge|--bench|--selftest*|--snapshot) usage ;;
+        esac
+    done
+fi
+
+# Use the copy that supplied a bundled skill. A standalone install can find Homebrew or
+# either standard Applications directory. CULL_BIN is an explicit choice for local testing.
+here=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+binary=${CULL_BIN:-}
+if [[ -z "$binary" ]]; then
+    case "$here" in
+        /*.app/Contents/Resources/cull/scripts)
+            contents=${here%/Resources/cull/scripts}
+            executable=$(/usr/bin/plutil -extract CFBundleExecutable raw "$contents/Info.plist")
+            case "$executable" in
+                Cull|"Cull Preview") binary="$contents/MacOS/$executable" ;;
+                *) usage ;;
+            esac
+            ;;
+    esac
+fi
+if [[ -z "$binary" ]]; then
+    for candidate in "$(type -P cull || true)" "/Applications/Cull.app/Contents/MacOS/Cull" \
+            "$HOME/Applications/Cull.app/Contents/MacOS/Cull"; do
+        if [[ "$candidate" == /* && -x "$candidate" && ! "$candidate" -ef "$0" ]]; then
+            binary=$candidate
+            break
+        fi
+    done
+fi
+if [[ "$binary" != /* || ! -f "$binary" || ! -x "$binary" || "$binary" -ef "$0" ]]; then
+    echo 'Cull could not be found. Set CULL_BIN to its absolute executable path.' >&2
+    exit 1
+fi
+
+# Older releases open a window on unknown commands and ignore extra --list arguments.
+# A surplus argument to --inspect fails before they scan or print any private information.
+if ! "$binary" --inspect --help --json >/dev/null 2>&1; then
+    echo 'This copy of Cull lacks JSON support. Choose a build with agent support.' >&2
+    exit 1
+fi
+if $review; then exec "$binary" "$@"; fi
+exec "$binary" "$@" --json

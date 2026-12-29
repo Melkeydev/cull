@@ -1,5 +1,14 @@
 # Cull changelog
 
+## [0.1.6](https://github.com/Melkeydev/cull/releases/tag/v0.1.6) · 29 December 2026
+
+- **Ask Codex or Claude Code about your Mac.** Choose **Cull → Install Cull Skill…**, install it for either client and copy a starter question into a new chat.
+- **Find unused apps and check who signed them.** Compare copies, spot signing team changes and estimate cleanup size. Cull checks locally. Your agent may share results with its provider.
+- **Review before removing.** Ask to see one app in Cull. Review checks the copy again and includes matched caches and related files. Only you can confirm **Move to Trash**.
+- **Use Cull in scripts.** Get read-only JSON with paths hidden by default. Try `--demo` with fictional apps.
+
+[Watch the 15-second demo](docs/Cull-Agents.mp4) · [Setup and examples](docs/agents.md)
+
 ## [0.1.5](https://github.com/Melkeydev/cull/releases/tag/v0.1.5) · 26 December 2026
 
 - **Inspect one app.** Drop an app from Finder or press ⌘O to check who signed it without opening it. For installed apps, see how much space the app, caches and other files use.

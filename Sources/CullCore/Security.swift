@@ -27,7 +27,7 @@ public struct SigningIdentity: Codable, Sendable, Equatable {
 
 /// A point-in-time check of one specific bundle. No result is a verdict on the app's behaviour.
 public struct TrustCheck: Sendable, Equatable {
-    public enum Signature: Sendable {
+    public enum Signature: String, Sendable {
         case apple, appStore, developerID, development, adHoc, unsigned, unverified, invalid, unavailable
     }
 
@@ -47,7 +47,7 @@ public struct TrustCheck: Sendable, Equatable {
     }
 
     /// Only identities that passed both the seal and Apple certificate checks can be remembered.
-    var verifiedSigner: SigningIdentity? {
+    public var verifiedSigner: SigningIdentity? {
         guard error == nil, let signer, !signer.team.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
         switch signature {

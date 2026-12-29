@@ -1,0 +1,3 @@
+interface:
+  display_name: "Cull"
+  short_description: "Check Mac app signers, storage and cleanup choices"

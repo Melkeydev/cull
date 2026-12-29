@@ -52,8 +52,14 @@ def visibility(repo):
     # A referrer can be a private host. Only keep aggregate readings for two public sites.
     referrers = {r["referrer"]: [r["count"], r["uniques"]] for r in api("/traffic/popular/referrers")
                  if r["referrer"] in ("t.co", "github.com")}
+    # Only the public setup guide linked from the README and release notes. Never store
+    # other paths or titles. GitHub omits pages outside its most popular list.
+    guide = f"/{REPO}/blob/main/docs/agents.md".lower()
+    visits = next(([row["count"], row["uniques"]] for row in api("/traffic/popular/paths")
+                   if row["path"].lower() == guide), None)
     return {"description": bool(repo.get("description")), "homepage": bool(repo.get("homepage")),
-            "topics": len(repo.get("topics", [])), "searches": results, "referrers": referrers}
+            "topics": len(repo.get("topics", [])), "searches": results, "referrers": referrers,
+            "agentGuide": visits}
 
 
 def visibility_lines(discovery):
@@ -76,6 +82,10 @@ def visibility_lines(discovery):
         counts = discovery["referrers"].get(source)
         summary = f"{counts[0]} views, {counts[1]} visitors" if counts else "outside reported list"
         lines.append(f"  {source}   {summary}")
+    if "agentGuide" in discovery:
+        visits = discovery["agentGuide"]
+        summary = f"{visits[0]} views, {visits[1]} visitors" if visits else "outside reported list"
+        lines.append(f"Agent setup guide, rolling 14 days   {summary}. Skill installs are unknown.")
     return lines
 
 
@@ -194,7 +204,7 @@ def run(previous=None, discovery=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, nargs="?", help="prior JSON file (default is latest)")
-    parser.add_argument("--discovery", action="store_true", help="check GitHub search visibility and two referrers")
+    parser.add_argument("--discovery", action="store_true", help="check GitHub search, referrers and agent guide traffic")
     try:
         args = parser.parse_args()
         print(run(args.previous, args.discovery))

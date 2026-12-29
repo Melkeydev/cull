@@ -44,8 +44,25 @@ enum Preference {
 }
 
 /// Whether the optional Screen Time history made it into the last scan.
-enum HistoryStatus: Equatable {
+enum HistoryStatus: String, Sendable {
     case off, reading, noAccess, unreadable
+}
+
+/// The CLI can use the same evidence as the window without starting its log or reminders.
+func scanApps(usingHistory: Bool) -> ([AppInfo], HistoryStatus) {
+    var scanner = AppScanner()
+    var status = HistoryStatus.off
+    if usingHistory {
+        do {
+            scanner.history = try UsageHistory.read()
+            status = .reading
+        } catch UsageHistory.Failure.noAccess {
+            status = .noAccess
+        } catch {
+            status = .unreadable
+        }
+    }
+    return (scanner.scan().filter { !$0.isCull }, status)
 }
 
 /// The removal that just happened, kept on screen so it can be undone in one click.
@@ -83,11 +100,13 @@ final class AppModel {
     var mode = Mode.unused
     /// False when the screens are being drawn to image files, where nothing can move.
     var animates = true
+    private(set) var started = false
+    var showingAgentSkills = false
     var isScanning = false
     var isRemoving = false
     private(set) var isReviewing = false
     var canScan: Bool {
-        !isScanning && !isRemoving && !isReviewing && !isInspecting
+        !isScanning && !isRemoving && !isReviewing && !isInspecting && !showingAgentSkills
             && plan == nil && inspection == nil && inspectingCopies == nil && detail == nil
     }
     var filter = IdleFilter.halfYear
@@ -331,10 +350,12 @@ final class AppModel {
 
     /// Once per launch, before the first scan.
     func start() async {
+        started = false
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         log(.opened, "Cull \(version ?? "")")
         if nudgeEnabled { Nudge.refresh() }
         await scan()
+        started = true
     }
 
     func scan() async {
@@ -346,22 +367,8 @@ final class AppModel {
         isScanning = true
         let started = ContinuousClock.now
         let wantsHistory = usesHistory
-        let (found, status) = await Task.detached { () -> ([AppInfo], HistoryStatus) in
-            var scanner = AppScanner()
-            var status = HistoryStatus.off
-            if wantsHistory {
-                do {
-                    scanner.history = try UsageHistory.read()
-                    status = .reading
-                } catch UsageHistory.Failure.noAccess {
-                    status = .noAccess
-                } catch {
-                    status = .unreadable
-                }
-            }
-            return (scanner.scan(), status)
-        }.value
-        apps = found.filter { !$0.isCull }
+        let (found, status) = await Task.detached { scanApps(usingHistory: wantsHistory) }.value
+        apps = found
         Icons.keep(Set(apps.map(\.url)))
         receipts = receipts.filter(\.canRestore)
         if let lastRemoval {
@@ -380,7 +387,7 @@ final class AppModel {
     }
 
     /// Builds the plan for the current selection and opens the review sheet.
-    func review(only target: AppInspection? = nil) async {
+    func review(only target: AppInspection? = nil, handoff: ReviewHandoff? = nil) async {
         guard canScan, !isWelcoming else { return }
         let targets: [AppInfo]
         if let target {
@@ -394,20 +401,16 @@ final class AppModel {
         isReviewing = true
         defer { isReviewing = false }
         let installed = apps
-        let finder = LeftoverFinder(userLibrary: policy.userLibrary, systemLibrary: policy.systemLibrary)
-        let entries = await Task.detached {
-            let leftovers = finder.find(for: targets, installed: installed)
-            let found = targets.map { leftovers[$0.url] ?? [] }
-            var sizes = DiskSize.of(found.flatMap { $0.map(\.url) })[...]
-            return zip(targets, found).map { app, items in
-                defer { sizes = sizes.dropFirst(items.count) }
-                return RemovalPlan.Entry(app: app, items: zip(items, sizes).map { RemovalPlan.Item(leftover: $0, size: $1) })
-            }
+        let plan = await Task.detached { [policy] in
+            RemovalPlan.review(targets, installed: installed, policy: policy)
         }.value
         // A Keep decision or selection change can arrive while the disk scan is in flight.
         guard !Task.isCancelled, apps == installed, target != nil || selected == targets,
-              !entries.contains(where: { isKept($0.app) }) else { return }
-        let plan = RemovalPlan(entries: entries)
+              !plan.entries.contains(where: { isKept($0.app) }) else { return }
+        if let handoff {
+            guard handoff.isPreparing, targets.count == 1, let target, handoff.request.matches(target.app),
+                  target.canReview(in: apps, policy: policy), !isWelcoming else { return }
+        }
         self.plan = plan
         let items = plan.includedCount
         log(.review, "\(targets.map(\.name).joined(separator: ", ")): \(plan.totalBytes.fileSize) including \(items) related \(items == 1 ? "item" : "items")")

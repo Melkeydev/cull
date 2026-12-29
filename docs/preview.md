@@ -1,7 +1,8 @@
 # Try Cull with a sample app
 
-The [signed 0.1.5 beta](https://github.com/Melkeydev/cull/releases/tag/v0.1.5) includes
-Finder drops, Keep, per-file review and persistent signer warnings.
+Try Finder drops, Keep, per-file review and persistent signer warnings in the
+[latest signed beta](https://github.com/Melkeydev/cull/releases/latest).
+For Codex and Claude Code, [try the skill with fictional apps](agents.md).
 
 **Try it without touching any apps.** Open [try.html](try.html) from a local checkout or
 run `open docs/try.html`. Everything in the interactive example is fictional. The sample

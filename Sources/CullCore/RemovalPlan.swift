@@ -60,6 +60,19 @@ public struct RemovalPlan: Identifiable, Sendable {
 
     public init(entries: [Entry]) { self.entries = entries }
 
+    /// Use the full inventory to exclude shared files, even for a one-copy preview.
+    public static func review(_ targets: [AppInfo], installed: [AppInfo], policy: RemovalPolicy) -> Self {
+        let finder = LeftoverFinder(userLibrary: policy.userLibrary, systemLibrary: policy.systemLibrary)
+        let leftovers = finder.find(for: targets, installed: installed)
+        let found = targets.map { leftovers[$0.url] ?? [] }
+        var sizes = DiskSize.of(found.flatMap { $0.map(\.url) })[...]
+        let entries = zip(targets, found).map { app, items in
+            defer { sizes = sizes.dropFirst(items.count) }
+            return Entry(app: app, items: zip(items, sizes).map { Item(leftover: $0, size: $1) })
+        }
+        return Self(entries: entries)
+    }
+
     public var userCaches: [Item] { entries.flatMap(\.items).filter(\.isUserCache) }
     public var includedCount: Int { entries.reduce(0) { $0 + $1.includedCount } }
 

@@ -26,7 +26,7 @@ subscription. You can start without granting Full Disk Access.
 3. **Change your mind.** Click **Undo** to put items back. Keep them in the Trash until you’re
    sure. Once you empty it, Cull can’t restore those items.
 
-[What’s new in 0.1.5](CHANGELOG.md) · [How Cull works](docs/how-it-works.md) ·
+[What’s new](CHANGELOG.md) · [How Cull works](docs/how-it-works.md) ·
 [What we’ve tested](CHECKLIST.md) · [Report a bug](https://github.com/Melkeydev/cull/issues)
 
 ## Security demo
@@ -38,6 +38,16 @@ Check with the developer before choosing **Remember new team**. A valid signatur
 [![Cull checks 32 sample apps and compares two signing teams for Fathom Browser.](docs/security.gif)](https://raw.githubusercontent.com/Melkeydev/cull/v0.1.4/docs/Cull-Security.mp4)
 
 [Get the video (1080p MP4)](https://github.com/Melkeydev/cull/releases/download/v0.1.4/Cull-Security.mp4)
+
+## Codex and Claude Code
+
+> Which apps over 1 GB haven’t I used in six months? Check for signing team changes.
+
+In Cull 0.1.6, choose **Cull → Install Cull Skill…** and copy a prompt into a new chat.
+Your agent can open Review. Only you can confirm **Move to Trash** in Cull.
+Checks run locally. Your agent may send results to its provider.
+
+[Watch the 15-second demo](docs/Cull-Agents.mp4) · [Setup and examples](docs/agents.md)
 
 ## Install
 
@@ -103,7 +113,7 @@ Building from source requires Swift 6, included with Xcode 16 or newer.
 | | |
 |---|---|
 | **Checked on** | The [Install workflow](.github/workflows/install.yml) tested the beta on macOS 15 and 26 on Apple silicon and macOS 15 on Intel. It installs Cull, then removes and restores a throwaway app. macOS 14 remains untested. |
-| **Uninstall** | Turn off Reminder if enabled, then quit Cull. Drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
+| **Uninstall** | Turn off Reminder and remove any skill links under **Cull → Install Cull Skill…**. Quit Cull, then drag it to the Trash or run `brew uninstall cull`. Its local data stays in `~/Library/Application Support/Cull` and `~/Library/Logs/Cull`. |
 
 </details>
 
@@ -131,6 +141,7 @@ swift test                                             # core and app tests with
 ./scripts/bundle.sh                                     # local source build
 build/Cull.app/Contents/MacOS/Cull --selftest          # removes and restores an app it makes itself
 build/Cull.app/Contents/MacOS/Cull --list              # the scan as text
+build/Cull.app/Contents/MacOS/Cull --list --unused-days 180 --json --demo  # fictional apps
 build/Cull.app/Contents/MacOS/Cull --plan Rectangle    # apps and included paths
 build/Cull.app/Contents/MacOS/Cull --inspect /System/Applications/TextEdit.app
 build/Cull.app/Contents/MacOS/Cull --security Cull     # check signatures without updating history
