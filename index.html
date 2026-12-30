@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Cull for Mac — Find and uninstall unused apps</title>
+  <meta name="description" content="Find unused Mac apps, remove leftover files and check app signatures offline. Cull is free and open source for macOS 14 and later.">
+  <meta property="og:title" content="Cull for Mac — Make room on your Mac">
+  <meta property="og:description" content="Find unused apps, review their files and check who signed them. Free and open source.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://raw.githubusercontent.com/Melkeydev/cull/main/docs/social-preview.png">
+  <meta property="og:image:alt" content="Cull shows when apps were last used and flags a change in signing team.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a class="brand" href="#top" aria-label="Cull home">
+      <img src="assets/mark.webp" width="40" height="32" alt="">Cull
+    </a>
+    <nav aria-label="Project">
+      <a class="guide" href="https://github.com/Melkeydev/cull/blob/main/docs/how-it-works.md">How it works</a>
+      <a href="https://github.com/Melkeydev/cull/blob/main/CHANGELOG.md">Changelog</a>
+      <a class="github" href="https://github.com/Melkeydev/cull">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+          <path d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.79-.25.79-.55v-2.17c-3.22.7-3.9-1.37-3.9-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.57-.3-5.28-1.29-5.28-5.73 0-1.27.45-2.3 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.2 1.19A11.1 11.1 0 0 1 12 6.29c.99 0 1.98.13 2.91.39 2.22-1.51 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.82 1.19 1.85 1.19 3.12 0 4.46-2.71 5.43-5.3 5.72.42.36.79 1.07.79 2.15v3.21c0 .3.21.66.8.55A11.6 11.6 0 0 0 12 .7Z"/>
+        </svg>
+        GitHub
+        <svg class="line" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="intro">
+        <h1>Make room<br>on your Mac<span>.</span></h1>
+        <p>Cull finds unused apps, cleans up leftover files, and checks app signatures offline.</p>
+        <div class="actions">
+          <a class="button download" href="https://github.com/Melkeydev/cull/releases/latest/download/Cull.zip">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17.03.67a5.43 5.43 0 0 1-1.29 3.98 4.61 4.61 0 0 1-3.68 1.75 5.15 5.15 0 0 1 1.33-3.86A5.62 5.62 0 0 1 17.03.67ZM20.8 8.3a5.13 5.13 0 0 0-2.48 4.35 5.02 5.02 0 0 0 3.07 4.61 12.1 12.1 0 0 1-1.59 3.28C18.8 22 17.77 23.46 16.13 23.5c-1.62.03-2.13-.95-3.98-.95s-2.42.92-3.96.99c-1.59.06-2.79-1.61-3.8-3.06-2.06-2.98-3.63-8.37-1.55-11.98A5.88 5.88 0 0 1 7.81 5.5c1.56-.03 3.02 1.05 3.97 1.05s2.74-1.28 4.61-1.09c.79.03 3.01.32 4.41 2.84Z"/>
+            </svg>
+            Download for Mac
+          </a>
+          <a class="button terminal" href="https://github.com/Melkeydev/cull#install">
+            <svg class="line" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7"/></svg>
+            Terminal
+          </a>
+        </div>
+        <div class="compatibility" role="status">Free &amp; open-source beta <span>·</span> macOS 14+</div>
+      </div>
+
+      <div id="preview">
+        <a class="window timeline" href="assets/timeline.webp" aria-label="Enlarge the unused apps screenshot">
+          <img src="assets/timeline.webp" width="1760" height="1152" fetchpriority="high"
+            alt="Cull’s timeline shows 13 sample apps with no use recorded in six months, taking up 12.6 GB.">
+        </a>
+        <a class="window review" href="assets/review.webp" aria-label="Enlarge the removal review screenshot">
+          <img src="assets/review.webp" width="1280" height="620" loading="lazy"
+            alt="Review includes Studio Reel, its cache and its support folder. Removing all three would move 8.09 GB to the Trash.">
+        </a>
+        <a class="window security" href="assets/security.webp" aria-label="Enlarge the signature checks screenshot">
+          <img src="assets/security.webp" width="1760" height="1152" loading="lazy"
+            alt="Security flags a change in Fathom Browser’s signing team and shows that Harbor Mail is now unsigned.">
+        </a>
+      </div>
+    </div>
+
+    <fieldset class="features">
+      <legend class="sr-only">Choose a screenshot of Cull with sample apps</legend>
+      <label>
+        <input class="sr-only" type="radio" name="view" value="timeline" aria-controls="preview" checked>
+        <span class="feature-title">
+          <svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8m0-5v5h5m4-.5V12l3 2"/></svg>
+          <span><span class="wide">Usage </span>timeline</span>
+        </span>
+        <span class="description">See when you last used each app and how much space it takes up.</span>
+      </label>
+      <label>
+        <input class="sr-only" type="radio" name="view" value="review" aria-controls="preview">
+        <span class="feature-title">
+          <svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M3 6h18M5 6l1.1 13.2a2 2 0 0 0 2 1.8h7.8a2 2 0 0 0 2-1.8L19 6m-10.5 0V4a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 4v2M10 10v7m4-7v7"/></svg>
+          <span><span class="wide">Clean </span>uninstall</span>
+        </span>
+        <span class="description">Review apps and caches together. Undo until you empty the Trash.</span>
+      </label>
+      <label>
+        <input class="sr-only" type="radio" name="view" value="security" aria-controls="preview">
+        <span class="feature-title">
+          <svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M12 2c2.7 2 5.12 2.85 8 3.3V11c0 5.1-2.5 8.2-8 11-5.5-2.8-8-5.9-8-11V5.3C6.88 4.85 9.3 4 12 2Z"/><path d="m8.5 11.8 2.4 2.4 4.8-5"/></svg>
+          <span>Security<span class="wide"> checks</span></span>
+        </span>
+        <span class="description">Check who signed an app. Get local alerts if the signing team changes.</span>
+      </label>
+    </fieldset>
+  </main>
+
+  <footer class="wrap">
+    <span>Made by <a href="https://github.com/Melkeydev">Melkey</a></span>
+    <nav aria-label="Resources">
+      <a href="https://github.com/Melkeydev/cull/releases/latest">Latest beta</a>
+      <a href="https://github.com/Melkeydev/cull#install">Install guide</a>
+      <a href="https://github.com/Melkeydev/cull/issues">Issues</a>
+    </nav>
+  </footer>
+
+  <dialog id="install" aria-labelledby="install-title">
+    <button type="button" class="close" aria-label="Close installation options" autofocus>
+      <svg class="line" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+    </button>
+    <h2 id="install-title">Install Cull</h2>
+    <p>macOS 14 or later on Apple silicon and Intel.</p>
+    <fieldset class="methods">
+      <legend class="sr-only">Choose an install method</legend>
+      <label><input class="sr-only" type="radio" name="method" value="shell" checked>Terminal</label>
+      <label><input class="sr-only" type="radio" name="method" value="brew">Homebrew</label>
+    </fieldset>
+    <div class="instructions shell">
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/<wbr>Melkeydev/cull/<wbr>main/install.sh | bash</code></pre>
+      <a href="https://github.com/Melkeydev/cull/blob/main/install.sh">Read the installer ↗</a>
+    </div>
+    <div class="instructions brew">
+      <pre><code>brew tap melkeydev/cull https://github.com/Melkeydev/cull
+brew trust melkeydev/cull
+brew install cull</code></pre>
+      <p>Run all three commands the first time. Then run <code>cull</code> to open it.</p>
+    </div>
+    <button class="button copy" type="button">
+      <svg class="line" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5"/></svg>
+      <span role="status">Copy command</span>
+    </button>
+  </dialog>
+  <dialog id="viewer" aria-label="Cull screenshot with sample apps">
+    <button type="button" class="close" aria-label="Close screenshot" autofocus>
+      <svg class="line" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+    </button>
+    <img src="assets/timeline.webp" alt="">
+  </dialog>
+</body>
+</html>

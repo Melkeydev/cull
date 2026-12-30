@@ -1,0 +1,318 @@
+@font-face {
+  font-family: Geist;
+  src: url("assets/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("assets/geist-mono.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --paper: #0a0a0a;
+  --text: #f8f7f5;
+  --subtle: #a7a5a3;
+  --line: #ffffff24;
+  --accent: #ff8246;
+  --mono: "Geist Mono", ui-monospace, monospace;
+  background: var(--paper);
+  color: var(--text);
+  font: 400 100%/1.5 Geist, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body, h1, h2, p, pre, fieldset { margin: 0 }
+body { min-height: 100svh; display: flex; flex-direction: column; overflow-x: clip }
+a { color: inherit; text-decoration: none }
+button, fieldset, dialog { font: inherit; color: inherit; padding: 0; margin: 0; border: 0; min-width: 0 }
+button, label { cursor: pointer }
+svg, img { display: block; flex: none }
+svg.line { stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+:focus-visible, label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 5px }
+::selection { background: #ff9562; color: #180b05 }
+.wrap { width: min(87.5%, 88rem); margin-inline: auto }
+header, nav, .brand, .github, .actions, .button, footer, .feature-title { display: flex; align-items: center }
+header, footer { justify-content: space-between }
+header { z-index: 1; padding-block: clamp(24px,2.15vw,36px) }
+.brand { font-size: 30px; font-weight: 680; letter-spacing: -.062em; gap: 9px }
+.brand img { width: 41px; height: auto }
+nav { gap: clamp(24px,2.45vw,42px); font-size: 15px; font-weight: 470; letter-spacing: -.015em; color: #bcbab8 }
+nav a { padding-block: 9px; transition: color .18s }
+nav a:hover, footer a:hover { color: white }
+.github { gap: 9px; color: var(--text) }
+.github .line { color: var(--subtle); margin-left: -4px }
+.github:hover .line { color: var(--accent) }
+
+/* The art sits behind the product, including at wide and narrow aspect ratios. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 41% 56%;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: clamp(52px, 4.7vw, 84px) clamp(86px, 8.4vw, 148px);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: 47%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: min(100vw, 116rem);
+  height: 115%;
+  background: url("assets/embers.webp") right center / 85% 100% no-repeat;
+  mask-image: linear-gradient(transparent, black 15% 82%, transparent 95%);
+}
+.intro { position: relative; z-index: 1; padding-bottom: 3px }
+h1 {
+  font-size: clamp(48px, 5.85vw, 94px);
+  line-height: 1.03;
+  font-weight: 555;
+  letter-spacing: -.052em;
+  margin-left: -.045em;
+}
+h1 span { color: var(--accent) }
+.intro > p {
+  max-width: 21em;
+  margin-block: clamp(22px, 2vw, 34px) clamp(30px, 2.65vw, 44px);
+  font-size: clamp(17px, 1.45vw, 23px);
+  line-height: 1.48;
+  letter-spacing: -.017em;
+  text-wrap: pretty;
+  color: #b9b7b4;
+}
+.actions { flex-wrap: wrap; gap: 12px }
+.button {
+  gap: 9px;
+  min-height: 52px;
+  padding: 0 21px;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 555;
+  letter-spacing: -.018em;
+  border-radius: 11px;
+  background: #1b1b1b;
+  box-shadow: inset 0 0 0 1px #ffffff19;
+  transition: background-color .17s, transform .17s;
+}
+.button:hover { background-color: #262626; transform: translateY(-1px) }
+.button:active { transform: translateY(1px) }
+.download, .copy {
+  background-color: var(--accent);
+  color: #210f05;
+  box-shadow: inset 0 1px 0 #ffffff4d;
+}
+.download:hover, .copy:hover { background-color: #ff995f }
+.download svg { margin: -2px 0 0 -2px }
+.terminal svg { color: #c1bfbd }
+.compatibility { font: 13px/1.5 var(--mono); color: var(--subtle); margin-top: 18px; letter-spacing: -.02em }
+.compatibility span { margin: 0 2px }
+
+/* Screens from Cull's demo mode. Selecting Review puts the sheet over the timeline. */
+#preview {
+  display: grid;
+  position: relative;
+  align-items: center;
+  justify-items: center;
+  aspect-ratio: 55 / 36;
+  container-type: inline-size;
+}
+.window {
+  position: relative;
+  grid-area: 1/1;
+  width: 100%;
+  cursor: zoom-in;
+  border-radius: 2.25cqw;
+  box-shadow: 0 30px 60px -14px #090405c4, 0 8px 20px #12070544, 0 0 0 1px #160f16a1;
+}
+.window img { width: 100%; height: auto; border-radius: inherit }
+.window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ffffff36, inset 0 1px 0 #ffffff29;
+}
+.window:not(.review)::before {
+  content: "";
+  position: absolute;
+  left: 1.7%;
+  top: 1.45%;
+  width: 1.07%;
+  aspect-ratio: 1;
+  background: #ff6058;
+  box-shadow: 1.77cqw 0 #ffbd43, 3.54cqw 0 #29c841;
+  border-radius: 100%;
+}
+.window.review { width: 80%; border-radius: 1.8cqw }
+.review, .security { display: none }
+main:has([value="review"]:checked) #preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("assets/timeline.webp") center / cover;
+  border-radius: 2.25cqw;
+  filter: blur(2px) brightness(.55);
+}
+main:has([name="view"]:checked:not([value="timeline"])) .timeline { display: none }
+main:has([value="review"]:checked) .review,
+main:has([value="security"]:checked) .security { display: block; animation: appear .22s ease-out }
+@keyframes appear { from { opacity: .4; transform: translateY(5px) } }
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4.8% }
+.features label { border-top: 1px solid #ffffff30; position: relative; padding: 25px 0 12px }
+.features label::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background: var(--accent);
+  transition: width .23s;
+}
+.features label:hover { border-color: #ff824693 }
+.features label:hover .feature-title { color: #ffb88e }
+.features label:has(:checked)::before { width: 100% }
+.feature-title { font-size: clamp(18px, 1.42vw, 22px); font-weight: 550; letter-spacing: -.035em; gap: 11px }
+.feature-title svg { color: var(--accent); width: 1.16em; height: 1.16em }
+.description { display: block; max-width: 23em; color: var(--subtle); margin-top: 9px; font-size: clamp(15px, 1.13vw, 18px); letter-spacing: -.012em }
+footer { padding: 56px 0 28px; margin-top: auto; color: #969390 }
+footer, footer nav { font: 13px/1.6 var(--mono) }
+footer nav { gap: 24px; color: inherit }
+footer span a { color: #ccc9c7; text-decoration: underline; text-underline-offset: 3px }
+
+/* Installation and screenshot dialogs */
+html:has(dialog[open]) { overflow: hidden }
+dialog { margin: auto; background: #171616; max-height: 90svh; max-width: none }
+dialog::backdrop { background: #040302ca; backdrop-filter: blur(8px) }
+dialog[open] { animation: appear .2s ease-out }
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: #292727;
+  border-radius: 50%;
+}
+.close:hover { background: #393737 }
+#install { width: min(92%, 600px); padding: 32px; border-radius: 18px; border: 1px solid var(--line) }
+h2 { font-size: 30px; font-weight: 560; letter-spacing: -.05em }
+#install p, .instructions a { font-size: 15px; color: #bcbab8 }
+.methods { display: flex; gap: 24px; margin: 20px 0 14px }
+.methods label { border-bottom: 2px solid transparent; font: 14px/2.6 var(--mono); color: #bcbab8 }
+.methods label:has(:checked) { border-color: var(--accent); color: var(--text) }
+.instructions { display: none }
+#install:has([value="shell"]:checked) .shell,
+#install:has([value="brew"]:checked) .brew { display: block }
+.instructions a:hover { color: var(--accent) }
+code { font: 14px/1.65 var(--mono) }
+pre { margin-bottom: 12px; background: #090909; padding: 16px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+.copy { margin-top: 24px; width: 100% }
+#viewer { background: none; overflow: visible }
+#viewer .close { position: fixed; top: 16px; right: 16px }
+#viewer img { max-width: 94vw; max-height: 80svh; width: auto; height: auto; border-radius: 16px }
+
+@media (min-width: 116rem) {
+  .hero::before { mask-image: linear-gradient(to left, transparent, black 12%), linear-gradient(transparent, black 15% 82%, transparent 95%); mask-composite: intersect }
+}
+@media (min-width: 881px) and (min-aspect-ratio: 5/3) {
+  header { padding-block: 19px }
+  .hero { padding-block: min(2.7vw, 60px) min(5.8vw, 120px) }
+  .hero::before { height: 119% }
+}
+@media (max-width: 1120px) {
+  .wrap { width: 91% }
+  .button { font-size: 15px; min-height: 48px; padding: 0 15px }
+  .actions { gap: 9px }
+  .intro > p { max-width: 95% }
+  .compatibility { font-size: 12px }
+  .hero::before { background-size: 76% 100% }
+  .features { gap: 3.5% }
+}
+@media (max-width: 880px) {
+  .wrap { width: min(88%, 660px) }
+  .hero { display: block; padding-block: 45px 50px }
+  .hero::before { display: none }
+  .intro { padding: 0; margin-bottom: 65px }
+  h1 { font-size: clamp(52px, 10.8vw, 76px) }
+  .intro > p { font-size: 19px; max-width: 23em; margin-block: 22px 28px }
+  #preview::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: -33% auto -30% 50%;
+    transform: translateX(-50%);
+    width: 100vw;
+    background: url("assets/embers.webp") right center / 131% 100% no-repeat;
+    mask-image: linear-gradient(transparent, black 22% 80%, transparent 93%);
+  }
+  #preview { isolation: isolate }
+  .features { position: relative; gap: 12px 3% }
+  .features label { display: contents }
+  .features label::before { content: none }
+  .features label:has(:checked) .feature-title { border-color: var(--accent) }
+  .features label:has(:focus-visible) .feature-title { outline: 2px solid var(--accent); outline-offset: 4px }
+  .feature-title { grid-row: 1; font-size: 16px; gap: 7px; padding: 16px 0 6px; border-top: 2px solid #ffffff30 }
+  .description { display: none; grid-column: 1/-1; grid-row: 2; max-width: none; font-size: 16px; margin-top: 0 }
+  .features label:has(:checked) .description { display: block }
+  footer { padding-top: 58px }
+}
+@media (max-width: 580px) {
+  header { padding-block: 19px }
+  .brand { font-size: 25px; gap: 6px }
+  .brand img { width: 33px }
+  .guide { display: none }
+  nav { font-size: 14px; gap: 18px }
+  .github { gap: 6px }
+  .github > svg:first-child { width: 17px }
+  .hero { padding-block: 36px 34px }
+  h1 { font-size: 14.6vw }
+  .intro { margin-bottom: 56px }
+  .intro > p { font-size: 17px; max-width: 22em; margin-block: 18px 25px }
+  .actions { flex-wrap: nowrap; max-width: 370px }
+  .button { padding-inline: 12px; gap: 7px; font-size: 15px; flex-grow: 1 }
+  .compatibility { margin-top: 14px }
+  .features { gap: 12px }
+  .feature-title { flex-direction: column; text-align: center; gap: 8px; font-size: 15px; line-height: 1.2 }
+  .feature-title .wide { display: none }
+  .feature-title span::first-letter { text-transform: uppercase }
+  .feature-title svg { width: 22px; height: 22px }
+  .description { font-size: 15px; text-wrap: pretty }
+  footer { flex-direction: column; align-items: start; padding-block: 42px 25px; gap: 6px }
+  footer nav { order: -1; gap: 18px }
+  #install { padding: 22px }
+  code { font-size: 13px }
+  #viewer img { border-radius: 8px }
+}
+@media (max-width: 399px) {
+  .features { gap: 8px }
+  .feature-title { font-size: 14px }
+  .intro > p { font-size: 16px }
+}
+@media (max-width: 370px) {
+  .button { font-size: 14px; padding-inline: 10px }
+}
+@media (max-width: 350px) {
+  .actions { flex-wrap: wrap }
+  .button { width: 100% }
+  .compatibility { font-size: 11px }
+  .github .line { display: none }
+  footer nav { gap: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}
+@media (forced-colors: active) {
+  .button, .close { border: 1px solid ButtonText }
+  label:has(:checked) { color: Highlight; text-decoration: underline }
+}
